@@ -22,4 +22,4 @@ Metrics count git activity in every repository beneath the workspace, with a per
 
 **`build` stops after two passes while the agent is committing.** Check that no clone sits more than 6 levels below the workspace, since the scan can't see it. And don't pass `--skip-push` out of habit: ralph already skips the push when there is no `origin`, and the flag would leave real commits unpushed.
 
-**`plan` converged after one pass, but the plan is empty.** The agent wrote the plan somewhere else, usually because a stale project-local `PROMPT_plan.md` doesn't pin the plan to the workspace root. Re-run `install.sh`, then delete or refresh any `PROMPT_*.md` in the project.
+**`plan` converged after one pass, but the plan is empty.** The agent wrote the plan somewhere else, usually because a stale project-local `PROMPT_plan.md` doesn't pin the plan to the workspace root. Update Ralph, then delete or refresh any `PROMPT_*.md` in the project.
