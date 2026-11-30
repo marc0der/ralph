@@ -3354,6 +3354,7 @@ cmd_auto() {
     # so each phase's traps and globals stay its own. On a child failure auto
     # records the state file and exits 1.
     local phase_num=0 phase child_exit
+    export RALPH_AUTO_CHILD=1
     for phase in "${RALPH_PHASES[@]}"; do
         phase_num=$((phase_num + 1))
 
@@ -3459,7 +3460,24 @@ cmd_auto() {
     auto_report
 }
 
+# specs/030-install-layout.md §3.6. Prints to stderr only and never touches a
+# legacy file. An `auto` child stays silent: auto exports RALPH_AUTO_CHILD.
+warn_legacy_install() {
+    [[ -z "${RALPH_AUTO_CHILD:-}" ]] || return 0
+    local legacy_dir="${HOME:-}/.config/ralph"
+    if [[ -n "${RALPH_CONFIG_DIR:-}" || -e "$legacy_dir/prompts" \
+        || -e "$legacy_dir/container" || -e "$legacy_dir/config.yaml" ]]; then
+        echo "Warning: ralph no longer reads ~/.config/ralph or RALPH_CONFIG_DIR, which install.sh set up." >&2
+        echo "Remove them; to keep custom settings, copy config.yaml to ./ralph.yaml where none exists. See the README." >&2
+    fi
+}
+
 # Main dispatch — test/resolve_prompt.bats sources everything above this line
+case "${1:-}" in
+    version|-h|--help|"") ;;
+    *) warn_legacy_install ;;
+esac
+
 case "${1:-}" in
     sandbox)    shift; cmd_sandbox "$@" ;;
     plan|build|fix|review|retro) cmd_loop "$@" ;;
