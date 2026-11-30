@@ -137,6 +137,28 @@ load test_helper
     [[ -f "PROMPT_review.md" ]]
 }
 
+@test "init, init --prompts, init --config and plan --dry-run pass over a read-only share directory" {
+    local share="$TEST_DIR/readonly-share"
+    cp -R "$BATS_TEST_DIRNAME/../share/ralph" "$share"
+    chmod -R a-w "$share"
+    export RALPH_SHARE_DIR="$share"
+
+    run "$RALPH" init
+    [[ "$status" -eq 0 ]]
+    run "$RALPH" plan --dry-run -n 1 --yes -g "the goal"
+    [[ "$status" -eq 0 ]]
+    run "$RALPH" init --prompts
+    [[ "$status" -eq 0 ]]
+    # Last, because a ralph.yaml makes every later run need yq.
+    run "$RALPH" init --config
+    [[ "$status" -eq 0 ]]
+
+    [[ -f PROGRESS.md && -f IMPLEMENTATION_PLAN.md && -f PROMPT_plan.md && -f ralph.yaml ]]
+    run find . -path ./.git -prune -o -path ./readonly-share -prune -o -type f ! -perm -200 -print
+    [[ "$status" -eq 0 ]]
+    [[ -z "$output" ]]
+}
+
 @test "the repository .gitignore holds every entry init adds" {
     cp "$BATS_TEST_DIRNAME/../.gitignore" .gitignore
     run "$RALPH" init

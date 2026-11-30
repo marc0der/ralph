@@ -537,7 +537,7 @@ scaffold() {
     if [[ -f "$target" ]]; then
         echo "Skipped: $target already exists"
     else
-        cp "$source" "$target"
+        cat "$source" > "$target"
         echo "Created: $target"
     fi
 }
