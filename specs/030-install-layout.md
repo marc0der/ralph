@@ -154,15 +154,22 @@ Remove them; to keep custom settings, copy config.yaml to ./ralph.yaml where non
 - Ralph passes `--id-label ralph.workspace=<workspace path>` to `devcontainer up` and
   `devcontainer exec`, so a container's identity does not depend on the share directory.
   `sandbox clean` filters on that label and removes every match.
-- Ralph passes the script path from §3.2 step 2, which it computes whether or not
-  `RALPH_SHARE_DIR` is set, and the share directory made absolute against the working directory,
-  to `devcontainer up` in `RALPH_MOUNT_BIN` and `RALPH_MOUNT_SHARE`. `devcontainer.json` mounts
-  them `readonly` at `/usr/local/bin/ralph` and `/usr/local/share/ralph` through `${localEnv:…}`,
-  because `--mount` accepts no `readonly` key. Ralph no longer mounts `command -v ralph`, which a package may make a
-  wrapper script.
-- When the resolved script or share directory is outside `$HOME`, Ralph copies both to
-  `$HOME/.cache/ralph/sandbox/` and mounts the copy, because Lima-based runtimes share only `$HOME`
-  (docs/sandbox.md).
+- The sources are the script path from §3.2 step 2, which Ralph computes whether or not
+  `RALPH_SHARE_DIR` is set, and the share directory made absolute against the working directory.
+  Ralph no longer mounts `command -v ralph`, which a package may make a wrapper script.
+- On every `ralph sandbox` start, Ralph copies both sources to
+  `$HOME/.cache/ralph/sandbox/bin/ralph` and `$HOME/.cache/ralph/sandbox/share/ralph/`. The copy has one path for every release and every
+  install channel, for two reasons. A container keeps the mount sources it was created with, and
+  an upgrade moves a versioned install path (Homebrew's Cellar, the Nix store, SDKMAN's
+  `candidates/ralph/<version>`), so a mount of the install itself goes stale. And Lima-based
+  runtimes share only `$HOME` (docs/sandbox.md).
+- The refresh writes a file only when its content differs, and writes it in place: it never
+  replaces the directory, the script or any file by deleting or renaming it. A bind mount holds the
+  inode, so a running container sees an in-place write and misses a replacement. The refresh
+  deletes the files the new release no longer ships.
+- Ralph passes the copy to `devcontainer up` in `RALPH_MOUNT_BIN` and `RALPH_MOUNT_SHARE`.
+  `devcontainer.json` mounts them `readonly` at `/usr/local/bin/ralph` and `/usr/local/share/ralph`
+  through `${localEnv:…}`, because `--mount` accepts no `readonly` key.
 - The `~/.config/ralph` mount is gone.
 - Ralph does not forward `RALPH_SHARE_DIR`. Inside the container, §3.2 step 2 resolves
   `/usr/local/bin/ralph` to `/usr/local/share/ralph`.
@@ -208,9 +215,11 @@ installed, which still reads `~/.config/ralph`.
     third step copies a customised `~/.config/ralph/config.yaml` to `./ralph.yaml` in each
     workspace that has none; a workspace with its own `./ralph.yaml` never read the central copy.
     Its fourth step is `rm -rf ~/.config/ralph`.
+  - Say to upgrade Ralph while no Ralph run is active in any sandbox (§6).
   - Update the lint command.
 - **`docs/sandbox.md`.** The container builds from `share/ralph/container/`. The mount table lists
-  the two read-only mounts of §3.7 and drops `~/.config/ralph`.
+  the two read-only mounts of §3.7, names their source as the copy under
+  `$HOME/.cache/ralph/sandbox/`, and drops `~/.config/ralph`.
 - **`docs/meta-repositories.md`.** Replace "Re-run `install.sh`" with "Update Ralph".
 - **`share/ralph/templates/config.yaml`.** Replace lines 3 and 8-9. The new comment says Ralph
   reads `./ralph.yaml`, else the built-in defaults, and that `ralph init --config` copies this
@@ -257,12 +266,24 @@ installed, which still reads `~/.config/ralph`.
     stderr.
   - `version` and `--help` do not print it.
   - A child of `auto` does not print it.
-- **Sandbox.** `devcontainer.json` holds both `readonly` mounts of §3.7. With a stub
-  `devcontainer`, the stub records `RALPH_MOUNT_BIN` and `RALPH_MOUNT_SHARE` naming the resolved
-  script and share directory, and no `--mount` targets `.config/ralph`. With `ralph` on `PATH` as a
-  wrapper script, `RALPH_MOUNT_BIN` names the real script, not the wrapper.
+- **Sandbox.**
+  - `devcontainer.json` holds both `readonly` mounts of §3.7.
+  - With a stub `devcontainer`, the stub records `RALPH_MOUNT_BIN` and `RALPH_MOUNT_SHARE` naming
+    the copy under `$HOME/.cache/ralph/sandbox/`, and no `--mount` targets `.config/ralph`.
+  - With `ralph` on `PATH` as a wrapper script, the copied script is the real script, not the
+    wrapper.
+  - A second `ralph sandbox` start from an install at another path leaves the copy equal to the new
+    install. The copied script and an unchanged file keep their inode numbers (`ls -i`), and a file
+    the new install lacks is gone.
+  - A start with an unchanged install writes no file in the copy.
 
 ## 6. Accepted risks
+
+- **An upgrade rewrites the script under a running sandbox.** Every sandbox of the user mounts the
+  one copy of §3.7, so the first `ralph sandbox` start after an upgrade rewrites the script that
+  another workspace's container may be running. Bash reads a script as it runs, so that run can
+  fail. `install.sh` had the same risk on every install. The refresh writes only changed files, so
+  this happens once per upgrade, and the README tells users to upgrade with no Ralph run active.
 
 - **A customised central config is no longer read.** Ralph has always overwritten the file on
   install, so few users can have kept an edit. §3.6 warns while the file exists, and the README
