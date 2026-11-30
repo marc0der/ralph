@@ -698,9 +698,13 @@ cmd_sandbox() {
         mount_flags+=("--mount" "$mount")
     done
 
+    local id_label
+    id_label="$(sandbox_id_label)"
+
     local up_args=(
         "--workspace-folder" "$PWD"
         "--config" "$config"
+        "--id-label" "$id_label"
         "${mount_flags[@]}"
         ${ssh_env[@]+"${ssh_env[@]}"}
     )
@@ -714,8 +718,13 @@ cmd_sandbox() {
     devcontainer exec \
         --workspace-folder "$PWD" \
         --config "$config" \
+        --id-label "$id_label" \
         ${ssh_env[@]+"${ssh_env[@]}"} \
         zsh
+}
+
+sandbox_id_label() {
+    printf 'ralph.workspace=%s\n' "$PWD"
 }
 
 sandbox_clean() {
@@ -724,15 +733,17 @@ sandbox_clean() {
         exit 1
     fi
 
-    local container_id
-    container_id=$(docker ps -a --filter "label=devcontainer.local_folder=$PWD" --format '{{.ID}}')
+    local container_list
+    container_list=$(docker ps -a --filter "label=$(sandbox_id_label)" --format '{{.ID}}')
 
-    if [[ -z "$container_id" ]]; then
+    if [[ -z "$container_list" ]]; then
         echo "No sandbox container found for $PWD"
         return
     fi
 
-    docker rm -f "$container_id" >/dev/null
+    local container_ids=()
+    mapfile -t container_ids <<< "$container_list"
+    docker rm -f "${container_ids[@]}" >/dev/null
     echo "Removed sandbox container for $PWD"
 }
 
