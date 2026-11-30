@@ -102,8 +102,8 @@ load test_helper
 }
 
 # ─── env-var propagation tests ──────────────────────────────────────────────
-# Creates a mock devcontainer that records its args to a log file and exits 0.
-# Stubs ralph into PATH so cmd_sandbox's `command -v ralph` resolves correctly.
+# Creates a mock devcontainer that records its args and the two mount sources
+# of devcontainer.json to a log file and exits 0.
 setup_sandbox_mock() {
     local mock_bin="$TEST_DIR/mock-bin"
     mkdir -p "$mock_bin"
@@ -111,6 +111,7 @@ setup_sandbox_mock() {
     cat > "$mock_bin/devcontainer" << 'MOCKEOF'
 #!/usr/bin/env bash
 printf '%s\n' "$@" >> "$DEVCONTAINER_CALL_LOG"
+printf 'RALPH_MOUNT_BIN=%s\nRALPH_MOUNT_SHARE=%s\n' "${RALPH_MOUNT_BIN-}" "${RALPH_MOUNT_SHARE-}" >> "$DEVCONTAINER_CALL_LOG"
 printf -- '---\n' >> "$DEVCONTAINER_CALL_LOG"
 # Validate --mount values like the real CLI: only type/source/target (and an
 # optional external) keys are accepted. Catches unsupported keys (e.g. readonly)
@@ -145,7 +146,6 @@ echo "not logged into any GitHub hosts" >&2
 exit 1
 MOCKEOF
     chmod +x "$mock_bin/gh"
-    ln -s "$RALPH" "$mock_bin/ralph"
     # RALPH_SHARE_DIR is exported in setup() (test_helper.bash); BATS runs
     # setup and the test body in the same subshell so the var is visible here.
     # shellcheck disable=SC2031
@@ -668,4 +668,28 @@ make_install() {
     RALPH_SHARE_DIR=relative-share run "$RALPH" sandbox
     [[ "$status" -eq 0 ]]
     diff -r "$TEST_DIR/relative-share" "$HOME/.cache/ralph/sandbox/share/ralph"
+}
+
+# ─── sandbox copy mounts ────────────────────────────────────────────────────
+# devcontainer up --mount accepts no readonly key, so devcontainer.json holds
+# the two read-only mounts and reads their sources from the environment.
+
+@test "devcontainer.json mounts the script and share copies read-only" {
+    local config="$BATS_TEST_DIRNAME/../share/ralph/container/devcontainer.json"
+    local bin_mount share_mount
+    bin_mount=$(jq -r '.mounts[] | select(contains("target=/usr/local/bin/ralph"))' "$config")
+    share_mount=$(jq -r '.mounts[] | select(contains("target=/usr/local/share/ralph"))' "$config")
+    [[ "$bin_mount" == "source=\${localEnv:RALPH_MOUNT_BIN},target=/usr/local/bin/ralph,type=bind,readonly" ]]
+    [[ "$share_mount" == "source=\${localEnv:RALPH_MOUNT_SHARE},target=/usr/local/share/ralph,type=bind,readonly" ]]
+}
+
+@test "sandbox passes the copy paths to devcontainer up and mounts nothing else of ralph" {
+    setup_sandbox_mock
+    run "$RALPH" sandbox
+    [[ "$status" -eq 0 ]]
+    local up_call
+    up_call=$(sed -n '1,/^---$/p' "$DEVCONTAINER_CALL_LOG")
+    [[ "$up_call" == *$'\nRALPH_MOUNT_BIN='"$HOME/.cache/ralph/sandbox/bin/ralph"$'\n'* ]]
+    [[ "$up_call" == *$'\nRALPH_MOUNT_SHARE='"$HOME/.cache/ralph/sandbox/share/ralph"$'\n---' ]]
+    run ! grep -qE 'target=.*\.config/ralph|target=/usr/local' "$DEVCONTAINER_CALL_LOG"
 }
