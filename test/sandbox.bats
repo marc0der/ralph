@@ -546,3 +546,42 @@ MKDIREOF
     [[ "$status" -eq 0 ]]
     run ! grep -q "GIT_CONFIG_COUNT" "$DEVCONTAINER_CALL_LOG"
 }
+
+# ─── container identity label ───────────────────────────────────────────────
+# A container is found by --id-label, not by the path of the share directory,
+# so up, exec and clean must agree on ralph.workspace=<workspace path>.
+
+@test "sandbox labels the container in devcontainer up and exec" {
+    setup_sandbox_mock
+    run "$RALPH" sandbox
+    [[ "$status" -eq 0 ]]
+    local label="ralph.workspace=$PWD"
+    local up_call exec_call
+    up_call=$(sed -n '1,/^---$/p' "$DEVCONTAINER_CALL_LOG")
+    exec_call=$(sed -n '/^---$/,$p' "$DEVCONTAINER_CALL_LOG")
+    [[ "$up_call" == *$'\n--id-label\n'"$label"$'\n'* ]]
+    [[ "$up_call" != *$'\nzsh\n'* ]]
+    [[ "$exec_call" == *$'\n--id-label\n'"$label"$'\n'* ]]
+    [[ "$exec_call" == *$'\nzsh\n'* ]]
+    run grep -cxF "$label" "$DEVCONTAINER_CALL_LOG"
+    [[ "$output" == "2" ]]
+}
+
+@test "sandbox clean filters on the workspace label and removes every match" {
+    local mock_bin="$TEST_DIR/mock-bin"
+    mkdir -p "$mock_bin"
+    export DOCKER_CALL_LOG="$TEST_DIR/docker.log"
+    cat > "$mock_bin/docker" << 'MOCKEOF'
+#!/usr/bin/env bash
+case "$1" in
+    ps) printf '%s\n' "$*" >> "$DOCKER_CALL_LOG"; printf 'abc123\ndef456\n' ;;
+    rm) printf '%s\n' "$*" >> "$DOCKER_CALL_LOG" ;;
+esac
+MOCKEOF
+    chmod +x "$mock_bin/docker"
+    PATH="$mock_bin:$PATH" run "$RALPH" sandbox clean
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"Removed sandbox container for $PWD"* ]]
+    grep -qxF "ps -a --filter label=ralph.workspace=$PWD --format {{.ID}}" "$DOCKER_CALL_LOG"
+    grep -qxF "rm -f abc123 def456" "$DOCKER_CALL_LOG"
+}
