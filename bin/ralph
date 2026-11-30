@@ -331,7 +331,7 @@ Sandbox options:
 
 Init options:
   -p, --prompts      Also copy prompt templates for local customisation
-      --config       Also copy the central config.yaml to ./ralph.yaml
+      --config       Also copy the shipped config.yaml template to ./ralph.yaml
 
 Auto options:
       --resume         Re-enter the lifecycle at the phase in .ralph/auto-state;
