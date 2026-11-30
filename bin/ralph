@@ -4,7 +4,6 @@ set -euo pipefail
 shopt -u checkwinsize
 
 VERSION="0.1.0"
-CONFIG_DIR="${RALPH_CONFIG_DIR:-$HOME/.config/ralph}"
 LOCAL_CONFIG_FILE="ralph.yaml"
 CONFIG_JSON=""
 
@@ -26,6 +25,15 @@ while [[ -L $RALPH_SELF ]]; do
     [[ $RALPH_SELF != /* ]] && RALPH_SELF="$_ralph_dir/$RALPH_SELF"
 done
 RALPH_SELF="$(cd -P "$(dirname "$RALPH_SELF")" && pwd)/$(basename "$RALPH_SELF")"
+
+# Directory of the shipped prompts, templates and container files
+# (specs/030-install-layout.md §3.2). Unchecked here, so `version` and `--help`
+# work without it.
+if [[ -n "${RALPH_SHARE_DIR:-}" ]]; then
+    SHARE_DIR="$RALPH_SHARE_DIR"
+else
+    SHARE_DIR="${RALPH_SELF%/*}/../share/ralph"
+fi
 
 # `auto` lifecycle state (specs/012-auto-lifecycle.md §5, §2).
 AUTO_STATE_FILE="$ARCHIVE_DIR/auto-state"
@@ -465,7 +473,7 @@ cmd_init() {
         esac
     done
 
-    local templates_dir="$CONFIG_DIR/templates"
+    local templates_dir="$SHARE_DIR/templates"
 
     if [[ -f "$templates_dir/PROGRESS.md" ]]; then
         scaffold "PROGRESS.md" "$templates_dir/PROGRESS.md"
@@ -501,7 +509,7 @@ cmd_init() {
     done
 
     if $with_prompts; then
-        local prompts_dir="$CONFIG_DIR/prompts"
+        local prompts_dir="$SHARE_DIR/prompts"
         if [[ ! -d "$prompts_dir" ]]; then
             echo "Error: ralph prompts not found at $prompts_dir"
             echo "Run the installer first: ./install.sh"
@@ -513,7 +521,7 @@ cmd_init() {
     fi
 
     if $with_config; then
-        local central_config="$CONFIG_DIR/config.yaml"
+        local central_config="$SHARE_DIR/config.yaml"
         if [[ ! -f "$central_config" ]]; then
             echo "Error: ralph config not found at $central_config"
             echo "Run the installer first: ./install.sh"
@@ -570,7 +578,7 @@ cmd_sandbox() {
         exit 1
     fi
 
-    local config="$CONFIG_DIR/container/devcontainer.json"
+    local config="$SHARE_DIR/container/devcontainer.json"
     if [[ ! -f "$config" ]]; then
         echo "Error: devcontainer config not found at $config" >&2
         echo "Run the installer first: ./install.sh" >&2
@@ -583,7 +591,7 @@ cmd_sandbox() {
     local ralph_bin
     ralph_bin="$(command -v ralph)"
     mounts+=("type=bind,source=$ralph_bin,target=/usr/local/bin/ralph")
-    mounts+=("type=bind,source=$CONFIG_DIR,target=/home/node/.config/ralph")
+    mounts+=("type=bind,source=$SHARE_DIR,target=/home/node/.config/ralph")
 
     if [[ -d "$HOME/.ssh" ]]; then
         mounts+=("type=bind,source=$HOME/.ssh,target=/home/node/.ssh")
@@ -730,7 +738,7 @@ sandbox_clean() {
 resolve_prompt() {
     local mode="$1"
     local local_file="PROMPT_${mode}.md"
-    local default_file="$CONFIG_DIR/prompts/${mode}.md"
+    local default_file="$SHARE_DIR/prompts/${mode}.md"
 
     if [[ -f "$local_file" ]]; then
         echo "$local_file"
@@ -3423,7 +3431,7 @@ cmd_auto() {
             local f
             for f in IMPLEMENTATION_PLAN.md PROGRESS.md; do
                 if [[ ! -f $f ]]; then
-                    echo "Error: '$f' is missing after init; check the template in $CONFIG_DIR/templates." >&2
+                    echo "Error: '$f' is missing after init; check the template in $SHARE_DIR/templates." >&2
                     auto_report
                     exit 1
                 fi

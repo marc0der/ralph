@@ -79,7 +79,7 @@ load test_helper
     [[ -f "PROMPT_build.md" ]]
     [[ -f "PROMPT_review.md" ]]
     [[ -f "PROMPT_retro.md" ]]
-    cmp "PROMPT_retro.md" "$RALPH_CONFIG_DIR/prompts/retro.md"
+    cmp "PROMPT_retro.md" "$RALPH_SHARE_DIR/prompts/retro.md"
 }
 
 @test "init without --prompts does not create prompt files" {
@@ -96,22 +96,22 @@ load test_helper
 }
 
 @test "init without --config does not create ralph.yaml" {
-    echo "defaults: {}" > "$RALPH_CONFIG_DIR/config.yaml"
+    echo "defaults: {}" > "$RALPH_SHARE_DIR/config.yaml"
     run "$RALPH" init
     [[ "$status" -eq 0 ]]
     [[ ! -f "ralph.yaml" ]]
 }
 
 @test "init --config copies the central config.yaml to ralph.yaml" {
-    echo "build: {backend: codex}" > "$RALPH_CONFIG_DIR/config.yaml"
+    echo "build: {backend: codex}" > "$RALPH_SHARE_DIR/config.yaml"
     run "$RALPH" init --config
     [[ "$status" -eq 0 ]]
     [[ "$output" == *"Created: ralph.yaml"* ]]
-    cmp "$RALPH_CONFIG_DIR/config.yaml" ralph.yaml
+    cmp "$RALPH_SHARE_DIR/config.yaml" ralph.yaml
 }
 
 @test "init --config skips an existing ralph.yaml" {
-    echo "build: {backend: codex}" > "$RALPH_CONFIG_DIR/config.yaml"
+    echo "build: {backend: codex}" > "$RALPH_SHARE_DIR/config.yaml"
     echo "plan: {backend: pi}" > ralph.yaml
     run "$RALPH" init --config
     [[ "$status" -eq 0 ]]
@@ -122,13 +122,13 @@ load test_helper
 @test "init --config fails when the central config.yaml is missing" {
     run "$RALPH" init --config
     [[ "$status" -eq 1 ]]
-    [[ "$output" == *"Error: ralph config not found at $RALPH_CONFIG_DIR/config.yaml"* ]]
+    [[ "$output" == *"Error: ralph config not found at $RALPH_SHARE_DIR/config.yaml"* ]]
     [[ "$output" == *"Run the installer first: ./install.sh"* ]]
     [[ ! -f "ralph.yaml" ]]
 }
 
 @test "init --config --prompts creates ralph.yaml and the prompts in one run" {
-    echo "defaults: {}" > "$RALPH_CONFIG_DIR/config.yaml"
+    echo "defaults: {}" > "$RALPH_SHARE_DIR/config.yaml"
     run "$RALPH" init --config --prompts
     [[ "$status" -eq 0 ]]
     [[ -f "ralph.yaml" ]]

@@ -12,7 +12,7 @@ unset RALPH_RUN_DIR
 # Source ralph's functions without its main dispatch, as resolve_prompt.bats does.
 ralph_fn() {
     (
-        export RALPH_CONFIG_DIR
+        export RALPH_SHARE_DIR
         eval "$(sed '/^# Main dispatch/,$d' "$RALPH")"
         "$@"
     )
@@ -33,17 +33,18 @@ setup() {
     export HOME="$TEST_DIR/home"
     # A set XDG_CONFIG_HOME keeps git reading the host's global config, signing key included.
     unset XDG_CONFIG_HOME
-    export RALPH_CONFIG_DIR="$TEST_DIR/.ralph-config"
-    mkdir -p "$RALPH_CONFIG_DIR/templates" "$RALPH_CONFIG_DIR/prompts"
-    echo "# Progress" > "$RALPH_CONFIG_DIR/templates/PROGRESS.md"
+    unset RALPH_CONFIG_DIR
+    export RALPH_SHARE_DIR="$TEST_DIR/.ralph-share"
+    mkdir -p "$RALPH_SHARE_DIR/templates" "$RALPH_SHARE_DIR/prompts"
+    echo "# Progress" > "$RALPH_SHARE_DIR/templates/PROGRESS.md"
     # Use the real plan template, not a stub: it carries the '## Items' heading
     # and a column-zero exemplar entry, and item counting depends on both.
     cp "$BATS_TEST_DIRNAME/../share/ralph/templates/IMPLEMENTATION_PLAN.md" \
-        "$RALPH_CONFIG_DIR/templates/IMPLEMENTATION_PLAN.md"
-    echo "# Plan prompt" > "$RALPH_CONFIG_DIR/prompts/plan.md"
-    echo "# Build prompt" > "$RALPH_CONFIG_DIR/prompts/build.md"
-    echo "# Review prompt" > "$RALPH_CONFIG_DIR/prompts/review.md"
-    echo "# Retro prompt" > "$RALPH_CONFIG_DIR/prompts/retro.md"
+        "$RALPH_SHARE_DIR/templates/IMPLEMENTATION_PLAN.md"
+    echo "# Plan prompt" > "$RALPH_SHARE_DIR/prompts/plan.md"
+    echo "# Build prompt" > "$RALPH_SHARE_DIR/prompts/build.md"
+    echo "# Review prompt" > "$RALPH_SHARE_DIR/prompts/review.md"
+    echo "# Retro prompt" > "$RALPH_SHARE_DIR/prompts/retro.md"
 
     # A backend reached without a test mock is a test bug, not a real API call.
     # Built once per run, not per test: 4 files x 308 tests is measurable.
@@ -227,8 +228,8 @@ MOCK
 
 # Helper: name the config directory by a relative path, so a card row that prints it
 # stays within the card width however long TMPDIR is.
-use_relative_config_dir() {
-    export RALPH_CONFIG_DIR=.ralph-config
+use_relative_share_dir() {
+    export RALPH_SHARE_DIR=.ralph-share
 }
 
 # Helper: build a PATH that hides a specific command. On NixOS and Ubuntu,

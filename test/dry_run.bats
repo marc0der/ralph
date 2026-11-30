@@ -52,7 +52,7 @@ load test_helper
 }
 
 @test "plan --dry-run includes goal in prompt" {
-    echo 'goal=[{{GOAL}}]' > "$RALPH_CONFIG_DIR/prompts/plan.md"
+    echo 'goal=[{{GOAL}}]' > "$RALPH_SHARE_DIR/prompts/plan.md"
     "$RALPH" init
     run "$RALPH" plan --dry-run -n 1 -g "Add REST endpoint"
     [[ "$status" -eq 0 ]]
@@ -64,7 +64,7 @@ load test_helper
 # dry run is the only way to read the text ralph hands the backend.
 
 @test "plan --dry-run expands {{WORKSPACE}} to the workspace path" {
-    echo "root is {{WORKSPACE}}" > "$RALPH_CONFIG_DIR/prompts/plan.md"
+    echo "root is {{WORKSPACE}}" > "$RALPH_SHARE_DIR/prompts/plan.md"
     "$RALPH" init
     run "$RALPH" plan --dry-run -n 1 -g "the goal"
     [[ "$status" -eq 0 ]]
@@ -72,7 +72,7 @@ load test_helper
 }
 
 @test "plan --dry-run leaves no literal {{WORKSPACE}} behind" {
-    echo "root is {{WORKSPACE}}" > "$RALPH_CONFIG_DIR/prompts/plan.md"
+    echo "root is {{WORKSPACE}}" > "$RALPH_SHARE_DIR/prompts/plan.md"
     "$RALPH" init
     run "$RALPH" plan --dry-run -n 1 -g "the goal"
     [[ "$status" -eq 0 ]]
@@ -89,7 +89,7 @@ load test_helper
 
 @test "plan --dry-run expands both placeholders in one prompt" {
     printf '%s\n' 'goal=[{{GOAL}}]' 'root: {{WORKSPACE}}' \
-        > "$RALPH_CONFIG_DIR/prompts/plan.md"
+        > "$RALPH_SHARE_DIR/prompts/plan.md"
     "$RALPH" init
     run "$RALPH" plan --dry-run -n 1 -g "Add REST endpoint"
     [[ "$status" -eq 0 ]]
@@ -100,7 +100,7 @@ load test_helper
 # {{GOAL}} expands first, so a goal may carry {{WORKSPACE}} and still reach the
 # agent as a real path — the documented way to name a spec below the root.
 @test "plan --dry-run expands {{WORKSPACE}} carried by the goal" {
-    echo 'goal=[{{GOAL}}]' > "$RALPH_CONFIG_DIR/prompts/plan.md"
+    echo 'goal=[{{GOAL}}]' > "$RALPH_SHARE_DIR/prompts/plan.md"
     "$RALPH" init
     run "$RALPH" plan --dry-run -n 1 -g 'plan the work in {{WORKSPACE}}/specs/x.md'
     [[ "$status" -eq 0 ]]
@@ -114,7 +114,7 @@ load test_helper
     mkdir -p "$workspace"
     cd "$workspace" || return 1
     git init --quiet
-    echo "root is {{WORKSPACE}}" > "$RALPH_CONFIG_DIR/prompts/plan.md"
+    echo "root is {{WORKSPACE}}" > "$RALPH_SHARE_DIR/prompts/plan.md"
     "$RALPH" init
     run "$RALPH" plan --dry-run -n 1 -g "the goal"
     [[ "$status" -eq 0 ]]
@@ -122,7 +122,7 @@ load test_helper
 }
 
 @test "plan --dry-run keeps an ampersand in the goal" {
-    echo 'goal=[{{GOAL}}]' > "$RALPH_CONFIG_DIR/prompts/plan.md"
+    echo 'goal=[{{GOAL}}]' > "$RALPH_SHARE_DIR/prompts/plan.md"
     "$RALPH" init
     run "$RALPH" plan --dry-run -n 1 -g 'fix save & load'
     [[ "$status" -eq 0 ]]

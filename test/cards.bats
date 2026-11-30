@@ -219,13 +219,13 @@ load test_helper
 }
 
 @test "run card prints the branch and prompt rows" {
-    use_relative_config_dir
+    use_relative_share_dir
     "$RALPH" init
     seed_open_item
     run --separate-stderr "$RALPH" build --dry-run
     [ "$status" -eq 0 ]
     [ "$(card_row branch "$stderr" build)" = "branch: $(git branch --show-current)" ]
-    [ "$(card_row prompt "$stderr" build)" = "prompt: $RALPH_CONFIG_DIR/prompts/build.md" ]
+    [ "$(card_row prompt "$stderr" build)" = "prompt: $RALPH_SHARE_DIR/prompts/build.md" ]
 }
 
 @test "run card titles a fix run with its section" {

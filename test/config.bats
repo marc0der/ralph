@@ -611,7 +611,7 @@ run_retro_with_config() {
 }
 
 @test "fix --dry-run runs build mode under the fix section" {
-    use_relative_config_dir
+    use_relative_share_dir
     "$RALPH" init
     seed_open_item
     run --separate-stderr "$RALPH" fix --dry-run

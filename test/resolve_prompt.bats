@@ -6,7 +6,7 @@ load test_helper
 # We need to prevent ralph from executing its main dispatch
 resolve() {
     (
-        export RALPH_CONFIG_DIR
+        export RALPH_SHARE_DIR
         # Source only the functions by stopping before main dispatch
         eval "$(sed '/^# Main dispatch/,$d' "$RALPH")"
         resolve_prompt "$1"
@@ -27,7 +27,7 @@ resolve() {
 }
 
 @test "resolve_prompt errors when no prompt found" {
-    rm -rf "$RALPH_CONFIG_DIR/prompts"
+    rm -rf "$RALPH_SHARE_DIR/prompts"
     run resolve plan
     [[ "$status" -ne 0 ]]
     [[ "$output" == *"no prompt found for mode 'plan'"* ]]
@@ -60,7 +60,7 @@ resolve() {
 }
 
 @test "resolve_prompt errors when no review prompt found" {
-    rm -rf "$RALPH_CONFIG_DIR/prompts"
+    rm -rf "$RALPH_SHARE_DIR/prompts"
     run resolve review
     [[ "$status" -ne 0 ]]
     [[ "$output" == *"no prompt found for mode 'review'"* ]]

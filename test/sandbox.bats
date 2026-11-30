@@ -57,8 +57,8 @@ load test_helper
 @test "sandbox fails when config is missing" {
     command -v devcontainer >/dev/null 2>&1 || skip "devcontainer CLI not installed"
     # shellcheck disable=SC2030
-    export RALPH_CONFIG_DIR="$TEST_DIR/.ralph-empty"
-    mkdir -p "$RALPH_CONFIG_DIR"
+    export RALPH_SHARE_DIR="$TEST_DIR/.ralph-empty"
+    mkdir -p "$RALPH_SHARE_DIR"
     run "$RALPH" sandbox
     [[ "$status" -ne 0 ]]
     [[ "$output" == *"devcontainer config not found"* ]]
@@ -92,9 +92,9 @@ load test_helper
     command -v md5sum >/dev/null 2>&1 || command -v md5 >/dev/null 2>&1 || skip "no md5sum or md5 available"
     command -v devcontainer >/dev/null 2>&1 || skip "devcontainer CLI not installed"
     # shellcheck disable=SC2031
-    mkdir -p "$RALPH_CONFIG_DIR/container"
+    mkdir -p "$RALPH_SHARE_DIR/container"
     # shellcheck disable=SC2031
-    echo '{}' > "$RALPH_CONFIG_DIR/container/devcontainer.json"
+    echo '{}' > "$RALPH_SHARE_DIR/container/devcontainer.json"
     run "$RALPH" sandbox
     [[ "$output" != *"no md5sum or md5 command found"* ]]
 }
@@ -144,12 +144,12 @@ exit 1
 MOCKEOF
     chmod +x "$mock_bin/gh"
     ln -s "$RALPH" "$mock_bin/ralph"
-    # RALPH_CONFIG_DIR is exported in setup() (test_helper.bash); BATS runs
+    # RALPH_SHARE_DIR is exported in setup() (test_helper.bash); BATS runs
     # setup and the test body in the same subshell so the var is visible here.
     # shellcheck disable=SC2031
-    mkdir -p "$RALPH_CONFIG_DIR/container"
+    mkdir -p "$RALPH_SHARE_DIR/container"
     # shellcheck disable=SC2031
-    echo '{}' > "$RALPH_CONFIG_DIR/container/devcontainer.json"
+    echo '{}' > "$RALPH_SHARE_DIR/container/devcontainer.json"
     export PATH="$mock_bin:$PATH"
     unset SSH_AUTH_SOCK
 }
