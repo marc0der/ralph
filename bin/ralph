@@ -521,13 +521,13 @@ cmd_init() {
     fi
 
     if $with_config; then
-        local central_config="$SHARE_DIR/config.yaml"
-        if [[ ! -f "$central_config" ]]; then
-            echo "Error: ralph config not found at $central_config"
+        local config_template="$SHARE_DIR/templates/config.yaml"
+        if [[ ! -f "$config_template" ]]; then
+            echo "Error: ralph config not found at $config_template"
             echo "Run the installer first: ./install.sh"
             exit 1
         fi
-        scaffold "ralph.yaml" "$central_config"
+        scaffold "ralph.yaml" "$config_template"
     fi
 }
 
