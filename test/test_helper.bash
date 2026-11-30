@@ -63,6 +63,7 @@ setup() {
 }
 
 teardown() {
+    chmod -R u+w "$TEST_DIR"
     rm -rf "$TEST_DIR"
 }
 
