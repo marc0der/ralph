@@ -669,45 +669,9 @@ run_retro_with_config() {
     [[ "$output" == *"before running 'ralph fix'"* ]]
 }
 
-@test "install.sh installs config.yaml over the old central copy" {
-    echo "stale: true" > "$RALPH_CONFIG_DIR/config.yaml"
-    RALPH_BIN_DIR="$TEST_DIR/install-bin" run "$BATS_TEST_DIRNAME/../install.sh"
-    [[ "$status" -eq 0 ]]
-    [[ "$output" == *"Config:     $RALPH_CONFIG_DIR/config.yaml"* ]]
-    cmp "$BATS_TEST_DIRNAME/../templates/config.yaml" "$RALPH_CONFIG_DIR/config.yaml"
-}
-
 @test "the repository root holds no config.yaml" {
     [[ ! -e "$BATS_TEST_DIRNAME/../config.yaml" ]]
     [[ -f "$BATS_TEST_DIRNAME/../templates/config.yaml" ]]
-}
-
-@test "install.sh writes no config.yaml under templates" {
-    RALPH_BIN_DIR="$TEST_DIR/install-bin" run "$BATS_TEST_DIRNAME/../install.sh"
-    [[ "$status" -eq 0 ]]
-    [[ -f "$RALPH_CONFIG_DIR/config.yaml" ]]
-    [[ ! -e "$RALPH_CONFIG_DIR/templates/config.yaml" ]]
-}
-
-@test "install.sh warns when mikefarah yq v4 is absent" {
-    create_fake_yq "yq 3.4.3"
-    PATH="$TEST_DIR/bin:$PATH" RALPH_BIN_DIR="$TEST_DIR/install-bin" run "$BATS_TEST_DIRNAME/../install.sh"
-    [[ "$status" -eq 0 ]]
-    [[ "$output" == *"Warning: ralph needs mikefarah yq v4 to read config.yaml; install it or remove $RALPH_CONFIG_DIR/config.yaml."* ]]
-}
-
-@test "install.sh warns when mikefarah yq is version 3" {
-    create_fake_yq "yq version 3.4.1 (https://github.com/mikefarah/yq/)"
-    PATH="$TEST_DIR/bin:$PATH" RALPH_BIN_DIR="$TEST_DIR/install-bin" run "$BATS_TEST_DIRNAME/../install.sh"
-    [[ "$status" -eq 0 ]]
-    [[ "$output" == *"Warning: ralph needs mikefarah yq v4 to read config.yaml; install it or remove $RALPH_CONFIG_DIR/config.yaml."* ]]
-}
-
-@test "install.sh prints no yq warning with mikefarah yq v4" {
-    require_yq_or_skip
-    RALPH_BIN_DIR="$TEST_DIR/install-bin" run "$BATS_TEST_DIRNAME/../install.sh"
-    [[ "$status" -eq 0 ]]
-    [[ "$output" != *"needs mikefarah yq v4"* ]]
 }
 
 @test "the shipped config.yaml validates and sets no backend-tied key" {

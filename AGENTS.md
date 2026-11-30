@@ -30,7 +30,7 @@ config.
 The full verification command, the same checks CI runs:
 
 ```bash
-shellcheck ralph install.sh test/*.bats test/test_helper.bash && bats test/
+shellcheck ralph test/*.bats test/test_helper.bash && bats test/
 ```
 
 While you iterate:
