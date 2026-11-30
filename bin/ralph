@@ -596,12 +596,10 @@ cmd_sandbox() {
     local share_source
     share_source="$(cd "$SHARE_DIR" && pwd)"
     refresh_tree "$share_source" "$sandbox_cache/share/ralph"
+    export RALPH_MOUNT_BIN="$sandbox_cache/bin/ralph"
+    export RALPH_MOUNT_SHARE="$sandbox_cache/share/ralph"
 
     local mounts=()
-    local ralph_bin
-    ralph_bin="$(command -v ralph)"
-    mounts+=("type=bind,source=$ralph_bin,target=/usr/local/bin/ralph")
-    mounts+=("type=bind,source=$SHARE_DIR,target=/home/node/.config/ralph")
 
     if [[ -d "$HOME/.ssh" ]]; then
         mounts+=("type=bind,source=$HOME/.ssh,target=/home/node/.ssh")
