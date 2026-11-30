@@ -29,6 +29,10 @@ setup() {
     git config user.name "Test"
     git commit --allow-empty -m "initial" --quiet
 
+    mkdir -p "$TEST_DIR/home"
+    export HOME="$TEST_DIR/home"
+    # A set XDG_CONFIG_HOME keeps git reading the host's global config, signing key included.
+    unset XDG_CONFIG_HOME
     export RALPH_CONFIG_DIR="$TEST_DIR/.ralph-config"
     mkdir -p "$RALPH_CONFIG_DIR/templates" "$RALPH_CONFIG_DIR/prompts"
     echo "# Progress" > "$RALPH_CONFIG_DIR/templates/PROGRESS.md"
