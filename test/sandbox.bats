@@ -602,3 +602,70 @@ MOCKEOF
     cmp -s "$RALPH" "$copy"
     run ! cmp -s "$TEST_DIR/wrapper-bin/ralph" "$copy"
 }
+
+# ─── sandbox share copy ─────────────────────────────────────────────────────
+# A bind mount holds the inode, so the refresh must write in place, write only
+# on a difference, and drop the files a new install no longer ships.
+
+# Builds an install of bin/ and share/ under $1 from the checkout and the test share directory.
+make_install() {
+    mkdir -p "$1/bin" "$1/share"
+    cp "$RALPH" "$1/bin/ralph"
+    # shellcheck disable=SC2031
+    cp -R "$RALPH_SHARE_DIR" "$1/share/ralph"
+}
+
+@test "sandbox refreshes the share copy in place from a second install path" {
+    setup_sandbox_mock
+    make_install "$TEST_DIR/install1"
+    make_install "$TEST_DIR/install2"
+    echo "# second install" >> "$TEST_DIR/install2/bin/ralph"
+    echo "# Plan prompt, second install" > "$TEST_DIR/install2/share/ralph/prompts/plan.md"
+    mkdir -p "$TEST_DIR/install2/share/ralph/extra"
+    echo "added" > "$TEST_DIR/install2/share/ralph/extra/new.txt"
+    rm "$TEST_DIR/install2/share/ralph/prompts/retro.md"
+
+    run env -u RALPH_SHARE_DIR "$TEST_DIR/install1/bin/ralph" sandbox
+    [[ "$status" -eq 0 ]]
+    local cache="$HOME/.cache/ralph/sandbox"
+    diff -r "$TEST_DIR/install1/share/ralph" "$cache/share/ralph"
+    [[ -f "$cache/share/ralph/prompts/retro.md" ]]
+    local script_inode changed_inode unchanged_inode
+    script_inode=$(ls -i "$cache/bin/ralph")
+    changed_inode=$(ls -i "$cache/share/ralph/prompts/plan.md")
+    unchanged_inode=$(ls -i "$cache/share/ralph/prompts/build.md")
+
+    run env -u RALPH_SHARE_DIR "$TEST_DIR/install2/bin/ralph" sandbox
+    [[ "$status" -eq 0 ]]
+    cmp -s "$TEST_DIR/install2/bin/ralph" "$cache/bin/ralph"
+    diff -r "$TEST_DIR/install2/share/ralph" "$cache/share/ralph"
+    [[ ! -e "$cache/share/ralph/prompts/retro.md" ]]
+    [[ "$(ls -i "$cache/bin/ralph")" == "$script_inode" ]]
+    [[ "$(ls -i "$cache/share/ralph/prompts/plan.md")" == "$changed_inode" ]]
+    [[ "$(ls -i "$cache/share/ralph/prompts/build.md")" == "$unchanged_inode" ]]
+}
+
+@test "sandbox writes no file in the copy when the install is unchanged" {
+    setup_sandbox_mock
+    run "$RALPH" sandbox
+    [[ "$status" -eq 0 ]]
+    local cache="$HOME/.cache/ralph/sandbox"
+    run find "$cache" -type f
+    [[ -n "$output" ]]
+    find "$cache" -type f -exec touch -t 200001010000 {} +
+    touch -t 200101010000 "$TEST_DIR/aged-marker"
+
+    run "$RALPH" sandbox
+    [[ "$status" -eq 0 ]]
+    run find "$cache" -type f -newer "$TEST_DIR/aged-marker"
+    [[ "$status" -eq 0 ]]
+    [[ -z "$output" ]]
+}
+
+@test "sandbox copies a share directory that RALPH_SHARE_DIR gives as a relative path" {
+    setup_sandbox_mock
+    cp -R "$RALPH_SHARE_DIR" "$TEST_DIR/relative-share"
+    RALPH_SHARE_DIR=relative-share run "$RALPH" sandbox
+    [[ "$status" -eq 0 ]]
+    diff -r "$TEST_DIR/relative-share" "$HOME/.cache/ralph/sandbox/share/ralph"
+}
