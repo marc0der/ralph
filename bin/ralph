@@ -589,6 +589,11 @@ cmd_sandbox() {
 
     mkdir -p "$HOME/.claude" "$HOME/.codex" "$HOME/.copilot" "$HOME/.pi/agent"
 
+    local sandbox_cache="$HOME/.cache/ralph/sandbox"
+    mkdir -p "$sandbox_cache/bin"
+    refresh_file "$RALPH_SELF" "$sandbox_cache/bin/ralph"
+    chmod 755 "$sandbox_cache/bin/ralph"
+
     local mounts=()
     local ralph_bin
     ralph_bin="$(command -v ralph)"
@@ -725,6 +730,12 @@ cmd_sandbox() {
 
 sandbox_id_label() {
     printf 'ralph.workspace=%s\n' "$PWD"
+}
+
+# Writes in place and only on a difference, because a bind mount holds the inode (specs/030 §3.7).
+refresh_file() {
+    local source="$1" target="$2"
+    cmp -s "$source" "$target" || cat "$source" > "$target"
 }
 
 sandbox_clean() {
