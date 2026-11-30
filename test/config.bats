@@ -2,22 +2,6 @@
 
 load test_helper
 
-# Helper: print PATH with each yq directory replaced by a copy of it, as symlinks, minus yq.
-path_without_yq() {
-    local dir entry shadow dirs=()
-    IFS=: read -ra dirs <<< "$PATH"
-    for dir in "${dirs[@]}"; do
-        if [[ -x "$dir/yq" ]]; then
-            shadow=$(mktemp -d "$TEST_DIR/no-yq.XXXXXX")
-            for entry in "$dir"/*; do
-                [[ "${entry##*/}" == yq ]] || ln -s "$entry" "$shadow/"
-            done
-            dir="$shadow"
-        fi
-        printf "%s:" "$dir"
-    done
-}
-
 @test "resolve_config prints nothing when no config file exists" {
     run ralph_fn resolve_config
     [[ "$status" -eq 0 ]]
@@ -59,7 +43,7 @@ path_without_yq() {
 
 @test "build with no ralph.yaml and no yq on PATH exits 0" {
     local no_yq_path
-    no_yq_path=$(path_without_yq)
+    no_yq_path=$(path_hiding yq)
     "$RALPH" init
     seed_open_item
     PATH="${no_yq_path%:}" run "$RALPH" build --dry-run -n 1
@@ -69,7 +53,7 @@ path_without_yq() {
 
 @test "build with ralph.yaml and no yq fails naming the file and none" {
     local no_yq_path
-    no_yq_path=$(path_without_yq)
+    no_yq_path=$(path_hiding yq)
     "$RALPH" init
     seed_open_item
     echo "defaults: {}" > ralph.yaml

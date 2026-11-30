@@ -242,6 +242,23 @@ path_without() {
     done
 }
 
+# Helper: print PATH with each directory that holds command $1 replaced by a copy of it, as
+# symlinks, minus that command. Unlike path_without, it keeps every other command of the directory.
+path_hiding() {
+    local cmd="$1" dir entry shadow dirs=()
+    IFS=: read -ra dirs <<< "$PATH"
+    for dir in "${dirs[@]}"; do
+        if [[ -x "$dir/$cmd" ]]; then
+            shadow=$(mktemp -d "$TEST_DIR/no-$cmd.XXXXXX")
+            for entry in "$dir"/*; do
+                [[ "${entry##*/}" == "$cmd" ]] || ln -s "$entry" "$shadow/"
+            done
+            dir="$shadow"
+        fi
+        printf "%s:" "$dir"
+    done
+}
+
 # Helper: skip a test that parses a config file when mikefarah yq v4 is absent
 # (specs/019-phase-config.md §13).
 require_yq_or_skip() {
