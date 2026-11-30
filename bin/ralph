@@ -744,15 +744,10 @@ resolve_prompt() {
     fi
 }
 
-# specs/019-phase-config.md §2. A whole-file override: the central copy never fills
-# a gap in the local one. Prints nothing when neither exists.
+# specs/030-install-layout.md §3.3. Prints ./ralph.yaml when it exists, else nothing.
 resolve_config() {
-    local central_file="$CONFIG_DIR/config.yaml"
-
     if [[ -f "$LOCAL_CONFIG_FILE" ]]; then
         echo "$LOCAL_CONFIG_FILE"
-    elif [[ -f "$central_file" ]]; then
-        echo "$central_file"
     fi
 }
 
@@ -761,10 +756,8 @@ config_source_label() {
 
     if [[ -z "$config_file" ]]; then
         echo "built-in (no config file)"
-    elif [[ "$config_file" == "$LOCAL_CONFIG_FILE" ]]; then
-        echo "(local)"
     else
-        echo "(central)"
+        echo "(local)"
     fi
 }
 
@@ -1720,7 +1713,6 @@ print_run_card() {
 
     source_label=$(config_source_label "$config_file")
     [[ "$source_label" == "(local)" ]] && source_label="./$config_file $source_label"
-    [[ "$source_label" == "(central)" ]] && source_label="$config_file $source_label"
     local quiet_label=off
     $quiet && quiet_label=on
 

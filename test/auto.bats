@@ -563,14 +563,6 @@ seed_resume_state() {
     [[ ! -f .ralph/auto-state ]]
 }
 
-@test "auto fails on an invalid central config.yaml" {
-    require_yq_or_skip
-    printf 'defaults:\n  skip_push: true\n' > "$RALPH_CONFIG_DIR/config.yaml"
-    DEVCONTAINER=true run "$RALPH" auto --dry-run -g g
-    [[ "$status" -eq 1 ]]
-    [[ "$output" == *"defaults.skip_push is not allowed in defaults"* ]]
-}
-
 @test "auto needs mikefarah yq when a config file exists" {
     printf 'build:\n  effort: high\n' > ralph.yaml
     create_fake_yq "yq 3.4.1"
