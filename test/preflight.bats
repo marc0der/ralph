@@ -18,3 +18,41 @@ load test_helper
     [[ "$output" == *"Error: ralph needs bash 4.4 or later; this is bash $version."* ]]
     [[ "$output" == *"On macOS: brew install bash, then put Homebrew's bin first on PATH."* ]]
 }
+
+# Helper: put a getopt on PATH whose -T exits 0, as BSD getopt does.
+create_bsd_getopt() {
+    mkdir -p "$TEST_DIR/bin"
+    printf '#!/usr/bin/env bash\nexit 0\n' > "$TEST_DIR/bin/getopt"
+    chmod +x "$TEST_DIR/bin/getopt"
+}
+
+@test "a getopt whose -T exits 0 stops build with the getopt error" {
+    create_bsd_getopt
+    PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --dry-run
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"Error: ralph needs GNU getopt (util-linux); $TEST_DIR/bin/getopt is not."* ]]
+    [[ "$output" == *"On macOS: brew install gnu-getopt, then put \"\$(brew --prefix gnu-getopt)/bin\" first on PATH."* ]]
+}
+
+@test "a getopt whose -T exits 0 stops auto with the getopt error" {
+    create_bsd_getopt
+    PATH="$TEST_DIR/bin:$PATH" run "$RALPH" auto -g "a goal" --dry-run
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"Error: ralph needs GNU getopt (util-linux); $TEST_DIR/bin/getopt is not."* ]]
+}
+
+@test "no getopt on PATH names none in the getopt error" {
+    local no_getopt_path
+    no_getopt_path=$(path_hiding getopt)
+    PATH="${no_getopt_path%:}" run "$RALPH" build --dry-run
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"Error: ralph needs GNU getopt (util-linux); none is not."* ]]
+}
+
+@test "version and --help run with a getopt that is not GNU getopt" {
+    create_bsd_getopt
+    PATH="$TEST_DIR/bin:$PATH" run "$RALPH" version
+    [[ "$status" -eq 0 ]]
+    PATH="$TEST_DIR/bin:$PATH" run "$RALPH" --help
+    [[ "$status" -eq 0 ]]
+}
