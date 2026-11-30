@@ -1,6 +1,6 @@
 # The sandbox
 
-`ralph sandbox` runs your project in a devcontainer built from `~/.config/ralph/container/`. The agent runs there as the non-root `node` user, with passwordless sudo, in "don't ask" mode. Your project is mounted at `/workspace`.
+`ralph sandbox` runs your project in a devcontainer built from `share/ralph/container/` in your Ralph install. The agent runs there as the non-root `node` user, with passwordless sudo, in "don't ask" mode. Your project is mounted at `/workspace`.
 
 Each project gets its own container, reused between sessions. Shell history lives in a Docker volume, so it survives `sandbox clean` and `--rebuild`.
 
@@ -29,8 +29,8 @@ SDKMAN comes without a JDK. If your project has a `.sdkmanrc`, run `sdk env inst
 | GPG agent socket          | `/home/node/.gnupg/S.gpg-agent`  | If `gpgconf` finds one; lets commits be signed with no private key in the container |
 | `pubring.kbx`             | `/home/node/.gnupg/pubring.kbx`  | Alongside the GPG socket |
 | Docker socket             | `/var/run/docker.sock`           | |
-| `ralph` binary            | `/usr/local/bin/ralph`           | |
-| `~/.config/ralph`         | `/home/node/.config/ralph`       | |
+| `$HOME/.cache/ralph/sandbox/bin/ralph` | `/usr/local/bin/ralph` | Read-only copy of the `ralph` script, refreshed on every `ralph sandbox` start |
+| `$HOME/.cache/ralph/sandbox/share/ralph` | `/usr/local/share/ralph` | Read-only copy of the share directory, refreshed the same way |
 | Docker volume             | `/commandhistory`                | Shell history, one volume per project |
 
 ## What gets forwarded
