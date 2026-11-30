@@ -23,7 +23,7 @@ that names it, as `require_yq_or_skip` does.
 ## RULE-003: No temporary paths in card rows
 
 Never compare a whole card row that holds a path under the temporary directory. Call
-`use_relative_config_dir` first.
+`use_relative_share_dir` first.
 *Why:* macOS temporary paths are long enough for the card to cut the row.
 
 ## RULE-004: No glibc getopt wording
