@@ -34,6 +34,8 @@ setup() {
     # A set XDG_CONFIG_HOME keeps git reading the host's global config, signing key included.
     unset XDG_CONFIG_HOME
     unset RALPH_CONFIG_DIR
+    # An exported RALPH_AUTO_CHILD from an auto run would silence the legacy warning.
+    unset RALPH_AUTO_CHILD
     export RALPH_SHARE_DIR="$TEST_DIR/.ralph-share"
     mkdir -p "$RALPH_SHARE_DIR/templates" "$RALPH_SHARE_DIR/prompts"
     echo "# Progress" > "$RALPH_SHARE_DIR/templates/PROGRESS.md"
