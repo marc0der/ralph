@@ -1,11 +1,12 @@
 # Shell rules
 
-For `ralph` and `install.sh`.
+For `bin/ralph`.
 
 ## RULE-001: One script
 
-Put all code in `ralph`. Never source a library or call a helper script.
-*Why:* `install.sh` installs one file; anything beside it is missing at run time.
+Put all code in `bin/ralph`. Never source a library or call a helper script.
+*Why:* an install copies `bin/` and `share/`, and `share/ralph/` holds data, not code; a helper
+script or library has no place in that layout.
 
 ## RULE-002: Check dependencies first
 

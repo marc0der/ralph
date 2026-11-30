@@ -6,20 +6,19 @@ prompts for that.
 
 ## What this is
 
-Ralph is an autonomous coding-agent loop runner: a single Bash script, `ralph`, that runs plan,
-build, review, fix and retro passes through a backend CLI (Claude Code, Codex, Copilot or pi)
-inside a devcontainer. `install.sh` installs the script with its prompts, templates and container
-config.
+Ralph is an autonomous coding-agent loop runner: a single Bash script, `bin/ralph`, that runs
+plan, build, review, fix and retro passes through a backend CLI (Claude Code, Codex, Copilot or pi)
+inside a devcontainer. The repository layout is the install layout: an install is a copy of `bin/`
+and `share/` under one prefix.
 
 ## Map
 
 | Path | Holds |
 |------|-------|
-| `ralph` | The whole CLI |
-| `install.sh` | Copies the script, prompts, templates and container config into place |
-| `prompts/` | The prompt for each pass: `plan.md`, `build.md`, `review.md`, `retro.md` |
-| `templates/` | `IMPLEMENTATION_PLAN.md`, `PROGRESS.md` and `config.yaml` templates |
-| `container/` | The devcontainer `Dockerfile` and `devcontainer.json` |
+| `bin/ralph` | The whole CLI |
+| `share/ralph/prompts/` | The prompt for each pass: `plan.md`, `build.md`, `review.md`, `retro.md` |
+| `share/ralph/templates/` | `IMPLEMENTATION_PLAN.md`, `PROGRESS.md` and `config.yaml` templates |
+| `share/ralph/container/` | The devcontainer `Dockerfile` and `devcontainer.json` |
 | `test/` | The BATS suite; shared helpers and mock backends in `test/test_helper.bash` |
 | `specs/` | Numbered specs, in the order they were decided |
 | `docs/` | User docs, with decision records in `docs/adr/` |
