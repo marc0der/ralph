@@ -2223,6 +2223,19 @@ cmd_metrics() {
     print_metrics_totals "$records"
 }
 
+# BSD getopt exits 0 on -T where GNU getopt exits 4 (specs/030-install-layout.md §3.5).
+require_gnu_getopt() {
+    local getopt_status=0 getopt_path
+    getopt -T >/dev/null 2>&1 || getopt_status=$?
+    if [[ $getopt_status -eq 4 ]]; then
+        return 0
+    fi
+    getopt_path=$(command -v getopt) || getopt_path=none
+    echo "Error: ralph needs GNU getopt (util-linux); $getopt_path is not." >&2
+    echo "On macOS: brew install gnu-getopt, then put \"\$(brew --prefix gnu-getopt)/bin\" first on PATH." >&2
+    exit 1
+}
+
 cmd_loop() {
     local section="$1" mode="$1"
     shift
@@ -2242,6 +2255,7 @@ cmd_loop() {
     local assume_yes=false
     local no_metrics=""
 
+    require_gnu_getopt
     ARGS=$(getopt -o n:g:m:b:e:qyh --long iterations:,goal:,model:,backend:,effort:,skip-push,push,dry-run,no-metrics,metrics,quiet,verbose,yes,help -n 'ralph' -- "$@")
     eval set -- "$ARGS"
 
@@ -3073,6 +3087,7 @@ cmd_auto() {
     local force=false
 
     local args
+    require_gnu_getopt
     args=$(getopt -o n:g:m:b:e:qyh --long iterations:,goal:,model:,backend:,effort:,skip-push,push,dry-run,no-metrics,metrics,quiet,verbose,yes,help,resume,force -n 'ralph auto' -- "$@")
     eval set -- "$args"
 
