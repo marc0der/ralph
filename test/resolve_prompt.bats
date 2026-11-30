@@ -29,8 +29,9 @@ resolve() {
 @test "resolve_prompt errors when no prompt found" {
     rm -rf "$RALPH_SHARE_DIR/prompts"
     run resolve plan
-    [[ "$status" -ne 0 ]]
-    [[ "$output" == *"no prompt found for mode 'plan'"* ]]
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"Error: ralph cannot find $RALPH_SHARE_DIR/prompts/plan.md; set RALPH_SHARE_DIR"* ]]
+    [[ "$output" != *"install.sh"* ]]
 }
 
 @test "resolve_prompt works for build mode" {
@@ -62,6 +63,6 @@ resolve() {
 @test "resolve_prompt errors when no review prompt found" {
     rm -rf "$RALPH_SHARE_DIR/prompts"
     run resolve review
-    [[ "$status" -ne 0 ]]
-    [[ "$output" == *"no prompt found for mode 'review'"* ]]
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"Error: ralph cannot find $RALPH_SHARE_DIR/prompts/review.md; set RALPH_SHARE_DIR"* ]]
 }

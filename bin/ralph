@@ -34,6 +34,7 @@ if [[ -n "${RALPH_SHARE_DIR:-}" ]]; then
 else
     SHARE_DIR="${RALPH_SELF%/*}/../share/ralph"
 fi
+SHARE_DIR_HINT="set RALPH_SHARE_DIR to the directory that holds prompts/, templates/ and container/."
 
 # `auto` lifecycle state (specs/012-auto-lifecycle.md §5, §2).
 AUTO_STATE_FILE="$ARCHIVE_DIR/auto-state"
@@ -461,6 +462,12 @@ cmd_archive() {
     done
 }
 
+# specs/030-install-layout.md §3.2. $1 is the shipped path that is missing.
+fail_missing_share_file() {
+    echo "Error: ralph cannot find $1; $SHARE_DIR_HINT" >&2
+    exit 1
+}
+
 cmd_init() {
     local with_prompts=false
     local with_config=false
@@ -478,13 +485,13 @@ cmd_init() {
     if [[ -f "$templates_dir/PROGRESS.md" ]]; then
         scaffold "PROGRESS.md" "$templates_dir/PROGRESS.md"
     else
-        echo "Warning: PROGRESS.md template not found at $templates_dir"
+        echo "Warning: PROGRESS.md template not found at $templates_dir; $SHARE_DIR_HINT"
     fi
 
     if [[ -f "$templates_dir/IMPLEMENTATION_PLAN.md" ]]; then
         scaffold "IMPLEMENTATION_PLAN.md" "$templates_dir/IMPLEMENTATION_PLAN.md"
     else
-        echo "Warning: IMPLEMENTATION_PLAN.md template not found at $templates_dir"
+        echo "Warning: IMPLEMENTATION_PLAN.md template not found at $templates_dir; $SHARE_DIR_HINT"
     fi
 
     if [[ -d "specs" ]]; then
@@ -510,11 +517,7 @@ cmd_init() {
 
     if $with_prompts; then
         local prompts_dir="$SHARE_DIR/prompts"
-        if [[ ! -d "$prompts_dir" ]]; then
-            echo "Error: ralph prompts not found at $prompts_dir"
-            echo "Run the installer first: ./install.sh"
-            exit 1
-        fi
+        [[ -d "$prompts_dir" ]] || fail_missing_share_file "$prompts_dir"
         for file in plan.md build.md review.md retro.md; do
             scaffold "PROMPT_${file}" "$prompts_dir/$file"
         done
@@ -522,11 +525,7 @@ cmd_init() {
 
     if $with_config; then
         local config_template="$SHARE_DIR/templates/config.yaml"
-        if [[ ! -f "$config_template" ]]; then
-            echo "Error: ralph config not found at $config_template"
-            echo "Run the installer first: ./install.sh"
-            exit 1
-        fi
+        [[ -f "$config_template" ]] || fail_missing_share_file "$config_template"
         scaffold "ralph.yaml" "$config_template"
     fi
 }
@@ -537,6 +536,7 @@ scaffold() {
     if [[ -f "$target" ]]; then
         echo "Skipped: $target already exists"
     else
+        [[ -f "$source" ]] || fail_missing_share_file "$source"
         cat "$source" > "$target"
         echo "Created: $target"
     fi
@@ -579,11 +579,7 @@ cmd_sandbox() {
     fi
 
     local config="$SHARE_DIR/container/devcontainer.json"
-    if [[ ! -f "$config" ]]; then
-        echo "Error: devcontainer config not found at $config" >&2
-        echo "Run the installer first: ./install.sh" >&2
-        exit 1
-    fi
+    [[ -f "$config" ]] || fail_missing_share_file "$config"
 
     mkdir -p "$HOME/.claude" "$HOME/.codex" "$HOME/.copilot" "$HOME/.pi/agent"
 
@@ -745,10 +741,7 @@ resolve_prompt() {
     elif [[ -f "$default_file" ]]; then
         echo "$default_file"
     else
-        echo "Error: no prompt found for mode '$mode'" >&2
-        echo "Looked for: $local_file, $default_file" >&2
-        echo "Run 'ralph init' to scaffold local prompts, or reinstall with ./install.sh" >&2
-        exit 1
+        fail_missing_share_file "$default_file"
     fi
 }
 

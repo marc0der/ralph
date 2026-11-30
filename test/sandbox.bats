@@ -55,13 +55,15 @@ load test_helper
 }
 
 @test "sandbox fails when config is missing" {
-    command -v devcontainer >/dev/null 2>&1 || skip "devcontainer CLI not installed"
-    # shellcheck disable=SC2030
-    export RALPH_SHARE_DIR="$TEST_DIR/.ralph-empty"
-    mkdir -p "$RALPH_SHARE_DIR"
+    setup_sandbox_mock
+    # shellcheck disable=SC2031
+    rm "$RALPH_SHARE_DIR/container/devcontainer.json"
     run "$RALPH" sandbox
-    [[ "$status" -ne 0 ]]
-    [[ "$output" == *"devcontainer config not found"* ]]
+    [[ "$status" -eq 1 ]]
+    # shellcheck disable=SC2031
+    [[ "$output" == *"Error: ralph cannot find $RALPH_SHARE_DIR/container/devcontainer.json; set RALPH_SHARE_DIR"* ]]
+    [[ "$output" != *"install.sh"* ]]
+    [[ ! -e "$DEVCONTAINER_CALL_LOG" ]]
 }
 
 @test "sandbox rejects unknown option" {
