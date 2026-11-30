@@ -1,12 +1,12 @@
 # Ralph config: per-phase settings for plan, build, review, fix and retro.
 #
-# Ralph reads ./ralph.yaml when it exists, otherwise this central copy. The
-# winning file is read whole: a key it leaves out takes the built-in default.
+# Ralph reads ./ralph.yaml when it exists, otherwise the built-in defaults.
+# Ralph reads that file whole: a key it leaves out takes the built-in default.
 # Precedence, highest first: CLI flag, then the file, then the built-in default.
-# Copy this file into a workspace with `ralph init --config`.
+# `ralph init --config` copies this template to ./ralph.yaml.
 #
-# The active values below equal the built-in defaults. install.sh overwrites
-# this file on every install; keep personal settings in ./ralph.yaml.
+# The active values below equal the built-in defaults. Ralph never reads this
+# template as config; keep personal settings in ./ralph.yaml.
 #
 # Sections: defaults, plan, build, review, fix, retro. Each phase section inherits
 # from defaults key by key. When a phase sets a backend other than the defaults
