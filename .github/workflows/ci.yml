@@ -16,7 +16,7 @@ jobs:
       # `find -name` only matches basenames — so any pattern containing a slash
       # (e.g. test/sandbox.bats) is silently skipped. Invoke shellcheck
       # directly so the test files are actually checked.
-      - run: shellcheck --format=gcc ralph test/*.bats test/test_helper.bash
+      - run: shellcheck --format=gcc bin/ralph test/*.bats test/test_helper.bash
 
   test-linux:
     name: BATS Tests (Linux)

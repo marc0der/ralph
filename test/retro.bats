@@ -69,7 +69,7 @@ setup_artifact_pass() {
 }
 
 @test "retro fails when PROGRESS.md holds only the template exemplar" {
-    cp "$BATS_TEST_DIRNAME/../templates/PROGRESS.md" PROGRESS.md
+    cp "$BATS_TEST_DIRNAME/../share/ralph/templates/PROGRESS.md" PROGRESS.md
     run "$RALPH" retro --dry-run
     [[ "$status" -eq 1 ]]
     [[ "$output" == *"Error: PROGRESS.md holds no entries; there is nothing to learn from."* ]]
@@ -921,7 +921,7 @@ PASS
 }
 
 @test "the retro prompt writes only the learnings file and never reads the run logs" {
-    prompt="$BATS_TEST_DIRNAME/../prompts/retro.md"
+    prompt="$BATS_TEST_DIRNAME/../share/ralph/prompts/retro.md"
     grep -qF "Write \`{{WORKSPACE}}/.ralph/learnings.md\` and no other file" "$prompt"
     grep -qF "Never read \`{{WORKSPACE}}/.ralph/logs/\`" "$prompt"
 }
@@ -929,7 +929,7 @@ PASS
 @test "the retro prompt exemplar passes the format check" {
     create_retro_backend
     seed_progress_entry
-    awk '/^```$/ { n++; next } n == 1' "$BATS_TEST_DIRNAME/../prompts/retro.md" > "$TEST_DIR/exemplar.md"
+    awk '/^```$/ { n++; next } n == 1' "$BATS_TEST_DIRNAME/../share/ralph/prompts/retro.md" > "$TEST_DIR/exemplar.md"
     [[ -s "$TEST_DIR/exemplar.md" ]]
     cat > "$TEST_DIR/pass.sh" <<'PASS'
 mkdir -p .ralph
@@ -969,15 +969,15 @@ PASS
 }
 
 @test "the build prompt reads the heading time from date" {
-    [[ "$(grep -cF "date '+%Y-%m-%d %H:%M'" "$BATS_TEST_DIRNAME/../prompts/build.md")" -eq 2 ]]
+    [[ "$(grep -cF "date '+%Y-%m-%d %H:%M'" "$BATS_TEST_DIRNAME/../share/ralph/prompts/build.md")" -eq 2 ]]
 }
 
 @test "the review prompt reads the heading time from date" {
-    [[ "$(grep -cF "date '+%Y-%m-%d %H:%M'" "$BATS_TEST_DIRNAME/../prompts/review.md")" -eq 1 ]]
+    [[ "$(grep -cF "date '+%Y-%m-%d %H:%M'" "$BATS_TEST_DIRNAME/../share/ralph/prompts/review.md")" -eq 1 ]]
 }
 
 @test "the retro prompt names the cap of 10" {
-    prompt="$BATS_TEST_DIRNAME/../prompts/retro.md"
+    prompt="$BATS_TEST_DIRNAME/../share/ralph/prompts/retro.md"
     grep -qF 'at most 10 learnings' "$prompt"
     grep -qF 'Blocks the cycle' "$prompt"
     grep -qF 'Fails an iteration' "$prompt"
@@ -987,7 +987,7 @@ PASS
 }
 
 @test "the retro prompt states the format rules and the old-format rule" {
-    prompt="$BATS_TEST_DIRNAME/../prompts/retro.md"
+    prompt="$BATS_TEST_DIRNAME/../share/ralph/prompts/retro.md"
     grep -qF 'Ignore a file in the old format' "$prompt"
     grep -qF 'Write at most 10 bullets.' "$prompt"
     grep -qF 'Write at most 40 words in a bullet.' "$prompt"
@@ -995,7 +995,7 @@ PASS
 }
 
 @test "the retro prompt counts a rule as prose and gives the commit message reason" {
-    prompt="$BATS_TEST_DIRNAME/../prompts/retro.md"
+    prompt="$BATS_TEST_DIRNAME/../share/ralph/prompts/retro.md"
     grep -qF 'the rules directory they name' "$prompt"
     grep -qF ', rule, spec or code comment says it in words.' "$prompt"
     grep -qF 'no pass reads a commit for its content' "$prompt"
@@ -1003,13 +1003,13 @@ PASS
 }
 
 @test "the retro prompt keeps a current learning's text and favours it on a close call" {
-    prompt="$BATS_TEST_DIRNAME/../prompts/retro.md"
+    prompt="$BATS_TEST_DIRNAME/../share/ralph/prompts/retro.md"
     grep -qF 'Copy a current learning that stays word for word.' "$prompt"
     grep -qF 'On a close call, keep the current learning.' "$prompt"
 }
 
 @test "the progress template names the date command and the zone" {
-    template="$BATS_TEST_DIRNAME/../templates/PROGRESS.md"
+    template="$BATS_TEST_DIRNAME/../share/ralph/templates/PROGRESS.md"
     grep -qF '### [YYYY-MM-DD HH:mm]' "$template"
     grep -qF "date '+%Y-%m-%d %H:%M'" "$template"
     grep -qF 'TZ' "$template"
@@ -1018,29 +1018,29 @@ PASS
 @test "plan, build and review prompts point at the learnings file" {
     local prompt
     for prompt in plan build review; do
-        grep -qF '{{WORKSPACE}}/.ralph/learnings.md' "$BATS_TEST_DIRNAME/../prompts/$prompt.md"
+        grep -qF '{{WORKSPACE}}/.ralph/learnings.md' "$BATS_TEST_DIRNAME/../share/ralph/prompts/$prompt.md"
     done
 }
 
 @test "each learnings bullet follows the progress-log bullet" {
     local prompt
     for prompt in plan build review; do
-        grep -A1 '^- \*\*Progress log\*\*' "$BATS_TEST_DIRNAME/../prompts/$prompt.md" | grep -q '^- \*\*Learnings\*\*'
+        grep -A1 '^- \*\*Progress log\*\*' "$BATS_TEST_DIRNAME/../share/ralph/prompts/$prompt.md" | grep -q '^- \*\*Learnings\*\*'
     done
 }
 
 @test "each learnings bullet forbids a review finding against the file" {
     local prompt
     for prompt in plan build review; do
-        grep '^- \*\*Learnings\*\*' "$BATS_TEST_DIRNAME/../prompts/$prompt.md" | grep -qF 'Never file a review finding against it'
+        grep '^- \*\*Learnings\*\*' "$BATS_TEST_DIRNAME/../share/ralph/prompts/$prompt.md" | grep -qF 'Never file a review finding against it'
     done
 }
 
 @test "the build prompt lists the retro prompt as a loop artifact" {
-    grep '\*\*Exclude loop artifacts\*\*' "$BATS_TEST_DIRNAME/../prompts/build.md" | grep -qF "\`PROMPT_retro.md\`"
+    grep '\*\*Exclude loop artifacts\*\*' "$BATS_TEST_DIRNAME/../share/ralph/prompts/build.md" | grep -qF "\`PROMPT_retro.md\`"
 }
 
 @test "the config template carries a retro section with a sonnet model" {
-    awk '/^retro:/ { found = 1; next } /^[a-z]/ { found = 0 } found' "$BATS_TEST_DIRNAME/../templates/config.yaml" > "$TEST_DIR/retro-section.yaml"
+    awk '/^retro:/ { found = 1; next } /^[a-z]/ { found = 0 } found' "$BATS_TEST_DIRNAME/../share/ralph/templates/config.yaml" > "$TEST_DIR/retro-section.yaml"
     grep -qxF '  # model: sonnet' "$TEST_DIR/retro-section.yaml"
 }

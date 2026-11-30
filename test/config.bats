@@ -671,13 +671,13 @@ run_retro_with_config() {
 
 @test "the repository root holds no config.yaml" {
     [[ ! -e "$BATS_TEST_DIRNAME/../config.yaml" ]]
-    [[ -f "$BATS_TEST_DIRNAME/../templates/config.yaml" ]]
+    [[ -f "$BATS_TEST_DIRNAME/../share/ralph/templates/config.yaml" ]]
 }
 
 @test "the shipped config.yaml validates and sets no backend-tied key" {
     require_yq_or_skip
     use_relative_config_dir
-    cp "$BATS_TEST_DIRNAME/../templates/config.yaml" "$RALPH_CONFIG_DIR/config.yaml"
+    cp "$BATS_TEST_DIRNAME/../share/ralph/templates/config.yaml" "$RALPH_CONFIG_DIR/config.yaml"
     "$RALPH" init
     seed_open_item
     run --separate-stderr "$RALPH" build -b codex --dry-run
@@ -711,7 +711,7 @@ dry_run_card_rows() {
     "$RALPH" init
     seed_shipped_item
     seed_cycle_base
-    cp "$BATS_TEST_DIRNAME/../templates/config.yaml" "$RALPH_CONFIG_DIR/config.yaml"
+    cp "$BATS_TEST_DIRNAME/../share/ralph/templates/config.yaml" "$RALPH_CONFIG_DIR/config.yaml"
     local shipped builtin
     shipped=$(dry_run_card_rows)
     rm "$RALPH_CONFIG_DIR/config.yaml"
@@ -783,7 +783,7 @@ dry_run_card_rows() {
 }
 
 @test "phase default: the shipped config.yaml sets no model or effort and every backend example reads claude" {
-    local template="$BATS_TEST_DIRNAME/../templates/config.yaml"
+    local template="$BATS_TEST_DIRNAME/../share/ralph/templates/config.yaml"
     [[ "$(grep -cE '^ *(model|effort):' "$template" || true)" -eq 0 ]]
     [[ "$(grep -cE '^ *# backend: [a-z]+$' "$template")" -eq 5 ]]
     [[ "$(grep -cE '^ *# backend: claude$' "$template")" -eq 5 ]]

@@ -507,7 +507,7 @@ MKDIREOF
 # ─── safe.directory trust boundary ──────────────────────────────────────────
 
 @test "devcontainer trusts every repository under the workspace" {
-    local config="$BATS_TEST_DIRNAME/../container/devcontainer.json"
+    local config="$BATS_TEST_DIRNAME/../share/ralph/container/devcontainer.json"
     local post_start
     post_start=$(jq -r '.postStartCommand' "$config")
     [[ "$post_start" == *"safe.directory '*'"* ]]

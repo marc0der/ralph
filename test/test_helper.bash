@@ -1,6 +1,6 @@
 bats_require_minimum_version 1.5.0
 
-export RALPH="$BATS_TEST_DIRNAME/../ralph"
+export RALPH="$BATS_TEST_DIRNAME/../bin/ralph"
 
 # Tests assert ralph's host-side behaviour (e.g. the outside-container warning).
 # When tests run inside the devcontainer DEVCONTAINER=true leaks in and silently
@@ -34,7 +34,7 @@ setup() {
     echo "# Progress" > "$RALPH_CONFIG_DIR/templates/PROGRESS.md"
     # Use the real plan template, not a stub: it carries the '## Items' heading
     # and a column-zero exemplar entry, and item counting depends on both.
-    cp "$BATS_TEST_DIRNAME/../templates/IMPLEMENTATION_PLAN.md" \
+    cp "$BATS_TEST_DIRNAME/../share/ralph/templates/IMPLEMENTATION_PLAN.md" \
         "$RALPH_CONFIG_DIR/templates/IMPLEMENTATION_PLAN.md"
     echo "# Plan prompt" > "$RALPH_CONFIG_DIR/prompts/plan.md"
     echo "# Build prompt" > "$RALPH_CONFIG_DIR/prompts/build.md"
