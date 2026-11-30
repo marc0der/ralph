@@ -585,3 +585,20 @@ MOCKEOF
     grep -qxF "ps -a --filter label=ralph.workspace=$PWD --format {{.ID}}" "$DOCKER_CALL_LOG"
     grep -qxF "rm -f abc123 def456" "$DOCKER_CALL_LOG"
 }
+
+# ─── sandbox script copy ────────────────────────────────────────────────────
+# The container mounts a copy of the script, so the copy must be the running
+# script, never a wrapper that a package puts first on PATH.
+
+@test "sandbox copies the running script, not a ralph wrapper on PATH" {
+    setup_sandbox_mock
+    mkdir -p "$TEST_DIR/wrapper-bin"
+    printf '#!/usr/bin/env bash\nexec %q "$@"\n' "$RALPH" > "$TEST_DIR/wrapper-bin/ralph"
+    chmod +x "$TEST_DIR/wrapper-bin/ralph"
+    PATH="$TEST_DIR/wrapper-bin:$PATH" run ralph sandbox
+    [[ "$status" -eq 0 ]]
+    local copy="$HOME/.cache/ralph/sandbox/bin/ralph"
+    [[ -x "$copy" ]]
+    cmp -s "$RALPH" "$copy"
+    run ! cmp -s "$TEST_DIR/wrapper-bin/ralph" "$copy"
+}
