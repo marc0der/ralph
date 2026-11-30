@@ -42,6 +42,16 @@ bats test/review.bats -f "review fails with no shipped items"   # one test
 The sandbox has `bats`, `shellcheck` and mikefarah `yq` v4. Tests that need `yq` skip when it is
 missing, so a green run without it proves less than it shows.
 
+## Install layout
+
+The repository layout is the install layout: an install is a copy of `bin/` and `share/` under
+one prefix. `bin/ralph` finds its shipped files in `RALPH_SHARE_DIR` when set, else in
+`../share/ralph` beside the script it resolves through every symlink (`specs/030-install-layout.md`
+§3.2).
+
+No dev install exists. The suite runs `bin/ralph` from the checkout, but a cycle on this
+repository runs an installed release, never the files it edits.
+
 ## Branch
 
 Commit on the current branch. On a detached `HEAD`, check out `main` first.
