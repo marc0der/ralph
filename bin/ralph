@@ -740,14 +740,17 @@ refresh_file() {
 }
 
 refresh_tree() {
-    local source_dir="$1" target_dir="$2" file
+    local source_dir="$1" target_dir="$2" file dir
     mkdir -p "$target_dir"
+    (cd "$target_dir" && find . -type f -print0) | while IFS= read -r -d '' file; do
+        [[ -f "$source_dir/$file" ]] || rm -f "$target_dir/$file"
+    done
+    (cd "$target_dir" && find . -depth -type d -print0) | while IFS= read -r -d '' dir; do
+        [[ -d "$source_dir/$dir" ]] || rmdir "$target_dir/$dir"
+    done
     (cd "$source_dir" && find . -type f -print0) | while IFS= read -r -d '' file; do
         mkdir -p "$target_dir/${file%/*}"
         refresh_file "$source_dir/$file" "$target_dir/$file"
-    done
-    (cd "$target_dir" && find . -type f -print0) | while IFS= read -r -d '' file; do
-        [[ -f "$source_dir/$file" ]] || rm -f "$target_dir/$file"
     done
 }
 
