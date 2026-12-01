@@ -2,7 +2,7 @@
 
 load test_helper
 
-# The share directory lookup of specs/030-install-layout.md §3.2. setup exports
+# The share directory lookup of specs/031-install-layout.md §3.2. setup exports
 # RALPH_SHARE_DIR so every other test skips the lookup; these tests unset it.
 
 setup_file() {

@@ -2,7 +2,7 @@
 
 load test_helper
 
-# The preflight checks of specs/030-install-layout.md §3.5.
+# The preflight checks of specs/031-install-layout.md §3.5.
 
 @test "bash older than 4.4 stops ralph with the bash error" {
     [[ -x /bin/bash ]] || skip "/bin/bash is missing"

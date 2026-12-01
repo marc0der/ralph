@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-# Bash 3.2 syntax only (specs/030-install-layout.md §3.5): macOS /bin/bash must reach this error.
+# Bash 3.2 syntax only (specs/031-install-layout.md §3.5): macOS /bin/bash must reach this error.
 if [ "${BASH_VERSINFO[0]}" -lt 4 ] || { [ "${BASH_VERSINFO[0]}" -eq 4 ] && [ "${BASH_VERSINFO[1]}" -lt 4 ]; }; then
     printf 'Error: ralph needs bash 4.4 or later; this is bash %s.\n' "$BASH_VERSION" >&2
     printf "On macOS: brew install bash, then put Homebrew's bin first on PATH.\n" >&2
@@ -34,7 +34,7 @@ done
 RALPH_SELF="$(cd -P "$(dirname "$RALPH_SELF")" && pwd)/$(basename "$RALPH_SELF")"
 
 # Directory of the shipped prompts, templates and container files
-# (specs/030-install-layout.md §3.2). Unchecked here, so `version` and `--help`
+# (specs/031-install-layout.md §3.2). Unchecked here, so `version` and `--help`
 # work without it.
 if [[ -n "${RALPH_SHARE_DIR:-}" ]]; then
     SHARE_DIR="$RALPH_SHARE_DIR"
@@ -469,7 +469,7 @@ cmd_archive() {
     done
 }
 
-# specs/030-install-layout.md §3.2. $1 is the shipped path that is missing.
+# specs/031-install-layout.md §3.2. $1 is the shipped path that is missing.
 print_missing_share_file() {
     echo "Error: ralph cannot find $1; $SHARE_DIR_HINT" >&2
 }
@@ -741,7 +741,7 @@ sandbox_id_label() {
     printf 'ralph.workspace=%s\n' "$PWD"
 }
 
-# Writes in place and only on a difference, because a bind mount holds the inode (specs/030 §3.7).
+# Writes in place and only on a difference, because a bind mount holds the inode (specs/031 §3.7).
 refresh_file() {
     local source="$1" target="$2"
     cmp -s "$source" "$target" || cat "$source" > "$target"
@@ -797,7 +797,7 @@ resolve_prompt() {
     fi
 }
 
-# specs/030-install-layout.md §3.3. Prints ./ralph.yaml when it exists, else nothing.
+# specs/031-install-layout.md §3.3. Prints ./ralph.yaml when it exists, else nothing.
 resolve_config() {
     if [[ -f "$LOCAL_CONFIG_FILE" ]]; then
         echo "$LOCAL_CONFIG_FILE"
@@ -2269,7 +2269,7 @@ cmd_metrics() {
     print_metrics_totals "$records"
 }
 
-# BSD getopt exits 0 on -T where GNU getopt exits 4 (specs/030-install-layout.md §3.5).
+# BSD getopt exits 0 on -T where GNU getopt exits 4 (specs/031-install-layout.md §3.5).
 require_gnu_getopt() {
     local getopt_status=0 getopt_path
     getopt -T >/dev/null 2>&1 || getopt_status=$?
@@ -3506,7 +3506,7 @@ cmd_auto() {
     auto_report
 }
 
-# specs/030-install-layout.md §3.6. Prints to stderr only and never touches a
+# specs/031-install-layout.md §3.6. Prints to stderr only and never touches a
 # legacy file. An `auto` child stays silent: auto exports RALPH_AUTO_CHILD.
 warn_legacy_install() {
     [[ -z "${RALPH_AUTO_CHILD:-}" ]] || return 0
