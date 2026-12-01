@@ -731,6 +731,14 @@ make_install() {
     diff -r "$TEST_DIR/relative-share" "$HOME/.cache/ralph/sandbox/share/ralph"
 }
 
+@test "sandbox copies a relative RALPH_SHARE_DIR when CDPATH=. is set" {
+    setup_sandbox_mock
+    cp -R "$RALPH_SHARE_DIR" "$TEST_DIR/relative-share"
+    CDPATH=. RALPH_SHARE_DIR=relative-share run "$RALPH" sandbox
+    [[ "$status" -eq 0 ]]
+    diff -r "$TEST_DIR/relative-share" "$HOME/.cache/ralph/sandbox/share/ralph"
+}
+
 # ─── sandbox copy mounts ────────────────────────────────────────────────────
 # devcontainer up --mount accepts no readonly key, so devcontainer.json holds
 # the two read-only mounts and reads their sources from the environment.

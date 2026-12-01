@@ -98,6 +98,16 @@ relative_target() {
     run ! cmp -s PROMPT_plan.md "$CHECKOUT/share/ralph/prompts/plan.md"
 }
 
+@test "a prefix copy run by relative path with CDPATH=. finds its share directory" {
+    unset RALPH_SHARE_DIR
+    mkdir "$TEST_DIR/prefix"
+    cp -R "$CHECKOUT/bin" "$CHECKOUT/share" "$TEST_DIR/prefix/"
+    echo "# prefix marker" >> "$TEST_DIR/prefix/share/ralph/prompts/plan.md"
+    CDPATH=. run prefix/bin/ralph init --prompts
+    [[ "$status" -eq 0 ]]
+    cmp PROMPT_plan.md "$TEST_DIR/prefix/share/ralph/prompts/plan.md"
+}
+
 @test "version and --help exit 0 when RALPH_SHARE_DIR names a missing directory" {
     # shellcheck disable=SC2031  # each test runs in its own subshell
     export RALPH_SHARE_DIR="$TEST_DIR/missing"

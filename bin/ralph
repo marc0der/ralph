@@ -6,6 +6,7 @@ if [ "${BASH_VERSINFO[0]}" -lt 4 ] || { [ "${BASH_VERSINFO[0]}" -eq 4 ] && [ "${
     printf "On macOS: brew install bash, then put Homebrew's bin first on PATH.\n" >&2
     exit 1
 fi
+unset CDPATH
 # Keeps bash from rewriting COLUMNS: card width reads the caller's value only.
 shopt -u checkwinsize
 
