@@ -21,7 +21,7 @@ Write each error to stderr, start it with `Error:`, and exit or return non-zero.
 
 ## RULE-004: Linux and macOS
 
-Assume only Bash 4, util-linux `getopt`, mikefarah `yq` v4, `git` and `jq`. When another tool
+Assume only Bash 4.4, util-linux `getopt`, mikefarah `yq` v4, `git` and `jq`. When another tool
 differs between GNU and BSD, branch on `command -v` and support both. Never use `readlink -f`.
 
 ```bash
