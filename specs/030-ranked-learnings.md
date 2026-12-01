@@ -49,6 +49,9 @@ The learnings file of this repository on 2026-11-25 shows the problem:
 - **Likelihood within a tier.** Inside one tier, the retro ranks a learning by how likely the next
   cycle is to need it. A learning that this cycle needed again moves up. Age does not change the
   rank.
+- **The current learning wins a close call.** A new candidate outranks a current learning only when
+  it sits in a higher tier, or when the cycle's evidence shows the next cycle is more likely to
+  need it.
 - **Room to think.** For `claude`, the retro's default effort is `high`. The default model stays
   `sonnet`.
 - **The least important learning leaves.** When more than 10 learnings remain after the
@@ -93,6 +96,8 @@ Each retro writes the whole file again:
   through the removal rules or the rank.
 - It merges a candidate into an existing learning that says the same thing, and does not
   duplicate it.
+- It copies a current learning that stays word for word. It changes the text only when the cycle
+  corrects it or a candidate merges into it.
 - It removes a learning that this cycle contradicts, for example when JDK 11 is now installed.
 - It removes a learning that `AGENTS.md`, `CLAUDE.md`, a rule in the rules directory they name,
   a spec or a code comment now states. A commit message does not count, because no pass reads a
@@ -178,6 +183,7 @@ specs and the code comments.
 **Prompt**
 - `prompts/retro.md` names the cap of 10 and the three tiers, and no longer names `Promote to
   AGENTS.md`.
+- `prompts/retro.md` states the word-for-word copy rule and the close-call rule.
 
 ## 8. Accepted risks
 
@@ -187,7 +193,8 @@ specs and the code comments.
 - **A wrong learning can rank high.** It is advice, and guardrails win. The next retro removes a
   learning that the cycle contradicts. A wrong learning that no cycle contradicts stays until a
   stronger candidate outranks it or the operator deletes it.
-- **The retro can reword a learning.** The summary then counts one dropped and one added.
+- **The retro can reword a learning.** The prompt forbids it, but Ralph does not check it. The
+  summary then counts one dropped and one added.
 - **Durable facts stay in the list.** Without a promotion section, a fact that belongs in the
   guardrails file takes one of the 10 places until the operator moves it there by hand.
 
