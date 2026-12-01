@@ -179,8 +179,8 @@ add_bare_origin() {
 # Helper: phase-aware, committing mock backend. Unlike create_streaming_backend
 # it can move the plan and HEAD, which a lifecycle test needs: build's noop exit
 # watches HEAD, and plan/review converge on the plan's hash. It reads the prompt
-# on stdin — the config dir gives each mode a distinct body (plan.md/build.md/
-# review.md above) — and acts by mode:
+# on stdin — the share directory gives each mode a distinct body (plan.md/
+# build.md/review.md above) — and acts by mode:
 #   plan   append one item on the first pass only, so the second pass converges
 #   build  append a dated PROGRESS.md entry, tick one open item and commit, moving HEAD
 #   review append one finding on the first pass only, unless MOCK_REVIEW_NOOP
@@ -229,7 +229,7 @@ MOCK
     chmod +x "$TEST_DIR/bin/claude"
 }
 
-# Helper: name the config directory by a relative path, so a card row that prints it
+# Helper: name the share directory by a relative path, so a card row that prints it
 # stays within the card width however long TMPDIR is.
 use_relative_share_dir() {
     export RALPH_SHARE_DIR=.ralph-share
