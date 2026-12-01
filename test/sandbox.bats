@@ -586,6 +586,24 @@ MOCKEOF
     grep -qxF "rm -f abc123 def456" "$DOCKER_CALL_LOG"
 }
 
+@test "sandbox clean removes nothing when no container has the workspace label" {
+    local mock_bin="$TEST_DIR/mock-bin" docker_log="$TEST_DIR/docker.log"
+    mkdir -p "$mock_bin"
+    cat > "$mock_bin/docker" << 'MOCKEOF'
+#!/usr/bin/env bash
+case "$1" in
+    ps) printf '%s\n' "$*" >> "$DOCKER_CALL_LOG" ;;
+    rm) printf '%s\n' "$*" >> "$DOCKER_CALL_LOG" ;;
+esac
+MOCKEOF
+    chmod +x "$mock_bin/docker"
+    DOCKER_CALL_LOG="$docker_log" PATH="$mock_bin:$PATH" run "$RALPH" sandbox clean
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"No sandbox container found for $PWD"* ]]
+    grep -qxF "ps -a --filter label=ralph.workspace=$PWD --format {{.ID}}" "$docker_log"
+    run ! grep -q '^rm' "$docker_log"
+}
+
 # ─── sandbox script copy ────────────────────────────────────────────────────
 # The container mounts a copy of the script, so the copy must be the running
 # script, never a wrapper that a package puts first on PATH.
@@ -761,4 +779,15 @@ make_install() {
     [[ "$up_call" == *$'\nRALPH_MOUNT_BIN='"$HOME/.cache/ralph/sandbox/bin/ralph"$'\n'* ]]
     [[ "$up_call" == *$'\nRALPH_MOUNT_SHARE='"$HOME/.cache/ralph/sandbox/share/ralph"$'\n---' ]]
     run ! grep -qE 'target=.*\.config/ralph|target=/usr/local' "$DEVCONTAINER_CALL_LOG"
+}
+
+@test "sandbox writes both copies before the first devcontainer call" {
+    setup_sandbox_mock
+    cat > "$TEST_DIR/mock-bin/devcontainer" << 'MOCKEOF'
+#!/usr/bin/env bash
+[[ -f "${RALPH_MOUNT_BIN-}" && -d "${RALPH_MOUNT_SHARE-}" ]] || exit 1
+MOCKEOF
+    [[ ! -e "$HOME/.cache/ralph/sandbox" ]]
+    run "$RALPH" sandbox
+    [[ "$status" -eq 0 ]]
 }
