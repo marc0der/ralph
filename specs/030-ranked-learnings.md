@@ -70,8 +70,9 @@ The learnings file of this repository on 2026-11-25 shows the problem:
 
 - The first line is `# Learnings`.
 - Each learning is one bullet on one physical line: `- <text>`. A bullet carries no date.
-- A bullet whose text ends in `(confirmed YYYY-MM-DD)`, the date form of 021, carries a date. A
-  date elsewhere in the text is part of the learning, so the format check accepts it.
+- A bullet whose text ends in `(confirmed YYYY-MM-DD)`, the date form of 021, carries a date,
+  whatever whitespace comes before the date or after it. A date elsewhere in the text is part of
+  the learning, so the format check accepts it.
 - The text holds at most 40 words, where a word is a maximal run of non-whitespace characters.
 - The file holds at most 10 bullets.
 - The file holds nothing else: no other headings and no prose. Blank lines are allowed.
@@ -80,7 +81,8 @@ The learnings file of this repository on 2026-11-25 shows the problem:
 ### Admission test
 
 The three tests of 021 §3 stand. A candidate that passes them still leaves when it ranks below
-the 10th place. For test 2, a commit message does not count.
+the 10th place. For test 2, a rule in the rules directory the guardrails name counts as prose,
+and a commit message does not count.
 
 ### Rewrite rules
 
@@ -92,8 +94,9 @@ Each retro writes the whole file again:
 - It merges a candidate into an existing learning that says the same thing, and does not
   duplicate it.
 - It removes a learning that this cycle contradicts, for example when JDK 11 is now installed.
-- It removes a learning that `AGENTS.md`, `CLAUDE.md`, a spec or a code comment now states.
-  A commit message does not count, because plan and build never read `git log`.
+- It removes a learning that `AGENTS.md`, `CLAUDE.md`, a rule in the rules directory they name,
+  a spec or a code comment now states. A commit message does not count, because no pass reads a
+  commit for its content: build reads recent subjects only to copy their style.
 - Text in an example block of a spec or a prompt does not state a learning.
 - It ranks every remaining learning by tier, then by likelihood within the tier, and writes the
   first 10 in rank order.
@@ -117,7 +120,8 @@ added. Ralph prints to stderr:
 Retro kept 10 learnings: 3 added, 2 dropped.
 ```
 
-The kept count is every bullet in the new file. Ralph prints no promotion banner.
+The kept count is every bullet in the new file. Ralph prints no promotion banner. Once the
+summary line has printed, an interrupt keeps the new file.
 
 ### Iteration card
 
@@ -152,6 +156,8 @@ specs and the code comments.
 - A pass that writes only `# Learnings` succeeds.
 - A pass that writes 10 bullets succeeds.
 - A pass that writes a bullet that ends in `(confirmed 2026-11-14)` fails. The error names the line.
+  So does a bullet with no space or a tab before the date, or a trailing blank after it.
+- A pass that writes `-foo`, with no space after the dash, fails. The error names the line.
 
 **Summary**
 - The counts of added and dropped bullets match a known pair of files in the new format.
