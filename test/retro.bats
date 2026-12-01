@@ -1008,6 +1008,12 @@ PASS
     run ! grep -qF 'plan and build never read' "$prompt"
 }
 
+@test "the retro prompt keeps a current learning's text and favours it on a close call" {
+    prompt="$BATS_TEST_DIRNAME/../prompts/retro.md"
+    grep -qF 'Copy a current learning that stays word for word.' "$prompt"
+    grep -qF 'On a close call, keep the current learning.' "$prompt"
+}
+
 @test "the progress template names the date command and the zone" {
     template="$BATS_TEST_DIRNAME/../templates/PROGRESS.md"
     grep -qF '### [YYYY-MM-DD HH:mm]' "$template"
