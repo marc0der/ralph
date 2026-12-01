@@ -34,6 +34,15 @@ resolve() {
     [[ "$output" != *"install.sh"* ]]
 }
 
+@test "plan over a missing prompts directory prints the share error to stderr" {
+    "$RALPH" init
+    rm -rf "$RALPH_SHARE_DIR/prompts"
+    run --separate-stderr "$RALPH" plan --dry-run -n 1 -g goal
+    [[ "$status" -eq 1 ]]
+    # shellcheck disable=SC2154  # set by bats `run --separate-stderr`, not by this script
+    [[ "$stderr" == *"Error: ralph cannot find $RALPH_SHARE_DIR/prompts/plan.md"* ]]
+}
+
 @test "resolve_prompt works for build mode" {
     run resolve build
     [[ "$status" -eq 0 ]]
