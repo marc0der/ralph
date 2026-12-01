@@ -675,6 +675,37 @@ make_install() {
     diff -r "$TEST_DIR/install2/share/ralph" "$HOME/.cache/ralph/sandbox/share/ralph"
 }
 
+@test "sandbox copies the target of a symlinked share file" {
+    setup_sandbox_mock
+    echo "# Linked plan prompt" > "$TEST_DIR/linked-plan.md"
+    # shellcheck disable=SC2031
+    ln -sf "$TEST_DIR/linked-plan.md" "$RALPH_SHARE_DIR/prompts/plan.md"
+
+    run "$RALPH" sandbox
+    [[ "$status" -eq 0 ]]
+    local copy="$HOME/.cache/ralph/sandbox/share/ralph/prompts/plan.md"
+    [[ -f "$copy" && ! -L "$copy" ]]
+    cmp -s "$TEST_DIR/linked-plan.md" "$copy"
+}
+
+@test "sandbox refreshes the copy when a share symlink changes target" {
+    setup_sandbox_mock
+    echo "# First linked plan prompt" > "$TEST_DIR/first-plan.md"
+    echo "# Second linked plan prompt" > "$TEST_DIR/second-plan.md"
+    # shellcheck disable=SC2031
+    ln -sf "$TEST_DIR/first-plan.md" "$RALPH_SHARE_DIR/prompts/plan.md"
+    run "$RALPH" sandbox
+    [[ "$status" -eq 0 ]]
+    local copy="$HOME/.cache/ralph/sandbox/share/ralph/prompts/plan.md"
+    cmp -s "$TEST_DIR/first-plan.md" "$copy"
+
+    # shellcheck disable=SC2031
+    ln -sf "$TEST_DIR/second-plan.md" "$RALPH_SHARE_DIR/prompts/plan.md"
+    run "$RALPH" sandbox
+    [[ "$status" -eq 0 ]]
+    cmp -s "$TEST_DIR/second-plan.md" "$copy"
+}
+
 @test "sandbox writes no file in the copy when the install is unchanged" {
     setup_sandbox_mock
     run "$RALPH" sandbox
