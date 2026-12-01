@@ -39,7 +39,7 @@ You'll need Docker (rootful) and the devcontainer CLI (`npm install -g @devconta
 
 Earlier versions installed with `install.sh`, which put the script at `~/.local/bin/ralph` and its files in `~/.config/ralph/`. Ralph no longer reads `~/.config/ralph` or `RALPH_CONFIG_DIR`, and it prints a warning while either is still there. Upgrade while no Ralph run is active in any sandbox, because every sandbox shares one copy of the script, and the first `ralph sandbox` start after an upgrade rewrites it.
 
-1. In each workspace that has a sandbox, run `ralph sandbox clean`. Do this before you remove the old binary.
+1. In each workspace that has a sandbox, run `~/.local/bin/ralph sandbox clean`. Only the old binary finds a sandbox that the old release made, so do this before you remove it.
 2. Run `rm ~/.local/bin/ralph`. An old copy there can come before the new install on your `PATH`.
 3. Copy a customised `~/.config/ralph/config.yaml` to `./ralph.yaml` in each workspace that has none. A workspace with its own `./ralph.yaml` never read the central copy.
 4. Run `rm -rf ~/.config/ralph`.
