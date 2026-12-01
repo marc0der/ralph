@@ -1516,7 +1516,7 @@ check_learnings_format() {
         /^[ \t]*$/ { next }
         /^#/ { fail(NR, "unexpected heading \"" $0 "\"") }
         /^- [^ ]/ {
-            if ($0 ~ / \(confirmed [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]\)$/)
+            if ($0 ~ /\(confirmed [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]\)[ \t]*$/)
                 fail(NR, "a bullet carries no date; remove the trailing \"(confirmed YYYY-MM-DD)\"")
             if (++bullets > 10) fail(NR, "the file holds more than 10 bullets")
             if (NF - 1 > 40) fail(NR, "a bullet holds more than 40 words")
