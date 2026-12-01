@@ -543,7 +543,10 @@ scaffold() {
         echo "Skipped: $target already exists"
     else
         [[ -f "$source" ]] || fail_missing_share_file "$source"
-        cat "$source" > "$target"
+        if ! cat "$source" > "$target"; then
+            rm -f "$target"
+            exit 1
+        fi
         echo "Created: $target"
     fi
 }

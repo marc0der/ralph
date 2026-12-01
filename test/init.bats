@@ -176,6 +176,14 @@ load test_helper
     [[ ! -f "IMPLEMENTATION_PLAN.md" ]]
 }
 
+@test "init --prompts deletes the prompt file when its shipped file cannot be read" {
+    [[ "$(id -u)" -ne 0 ]] || skip "root reads a file at mode 000"
+    chmod 000 "$RALPH_SHARE_DIR/prompts/build.md"
+    run "$RALPH" init --prompts
+    [[ "$status" -eq 1 ]]
+    [[ ! -e "PROMPT_build.md" ]]
+}
+
 @test "init --config --prompts creates ralph.yaml and the prompts in one run" {
     echo "defaults: {}" > "$RALPH_SHARE_DIR/templates/config.yaml"
     run "$RALPH" init --config --prompts
