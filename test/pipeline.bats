@@ -1232,11 +1232,12 @@ echo '{"type":"result","subtype":"success","result":"done here"}'
 MOCK
     chmod +x "$TEST_DIR/bin/claude"
 
-    # `ulimit -c 0` keeps the SIGXFSZ core out of the test directory; it
-    # changes nothing about the write failure itself.
+    # A full disk fails the write with an error and sends no signal. Ignoring
+    # SIGXFSZ makes `ulimit -f` do the same: macOS otherwise kills tee with it,
+    # and a backend still writing then dies of SIGPIPE, depending on timing.
     # shellcheck disable=SC2016  # $0 is the inner shell's argv[0], set below
     run --separate-stderr env "PATH=$TEST_DIR/bin:$PATH" \
-        bash -c 'ulimit -c 0; ulimit -f 8; exec "$0" build -n 1 --skip-push --no-metrics --quiet' "$RALPH"
+        bash -c 'trap "" XFSZ; ulimit -f 8; exec "$0" build -n 1 --skip-push --no-metrics --quiet' "$RALPH"
 
     [[ "$status" -eq 0 ]]
     [[ "$stderr" == *"raw backend stream write failed on iteration 1"* ]]
