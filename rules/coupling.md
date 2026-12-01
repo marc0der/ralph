@@ -1,7 +1,7 @@
 # Coupling rules
 
-Files that must change together, in the same commit. No test catches a change that updates one
-side of these pairs and forgets the other.
+Files that must change together, in the same commit. For most of these pairs no test catches a
+change that updates one side and forgets the other; for the rest, a red suite costs an iteration.
 
 ## RULE-001: Plan contract
 
@@ -44,3 +44,20 @@ Keep the commit message rules in `prompts/build.md` in agreement with `rules/com
 Keep `AGENTS.md` to commands, a map of the repository, and pointers. Never describe how the code
 works there; behaviour belongs in `specs/`, `README.md` and `docs/`, and rules in `rules/`.
 *Why:* every agent session loads it whole; narration goes stale and costs tokens on every pass.
+
+## RULE-008: Config template and built-in defaults
+
+Keep `templates/config.yaml` equal to the built-in defaults in `ralph`, in every phase.
+*Why:* `test/config.bats` compares the run cards of the two; a default changed on one side fails
+it.
+
+## RULE-009: Prompt sentences and their tests
+
+When you change a sentence in `prompts/*.md`, update every test that pins it, and copy the new
+sentence exactly, with its final period.
+*Why:* prompt tests match whole sentences with `grep -qF`; a reworded sentence fails them.
+
+## RULE-010: The retro exemplar block
+
+Keep the learnings exemplar as the first fenced block in `prompts/retro.md`.
+*Why:* the exemplar test reads the first fenced block and runs it through the format check.
