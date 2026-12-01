@@ -4,20 +4,15 @@ load test_helper
 
 @test "sandbox fails when devcontainer CLI is not found" {
     local filtered_path
-    filtered_path=$(path_without devcontainer)
+    filtered_path=$(path_hiding devcontainer)
     PATH="${filtered_path%:}" run "$RALPH" sandbox
     [[ "$status" -ne 0 ]]
     [[ "$output" == *"'devcontainer' CLI not found"* ]]
 }
 
 @test "sandbox clean fails when docker is not found" {
-    # Skip if docker and bash share a directory (NixOS profile paths)
-    local docker_dir bash_dir
-    docker_dir=$(dirname "$(command -v docker)")
-    bash_dir=$(dirname "$(command -v bash)")
-    [[ "$docker_dir" != "$bash_dir" ]] || skip "cannot isolate docker from bash in PATH"
     local filtered_path
-    filtered_path=$(path_without docker)
+    filtered_path=$(path_hiding docker)
     PATH="${filtered_path%:}" run "$RALPH" sandbox clean
     [[ "$status" -ne 0 ]]
     [[ "$output" == *"'docker' not found"* ]]
@@ -25,7 +20,7 @@ load test_helper
 
 @test "sandbox --rebuild fails when devcontainer CLI is not found" {
     local filtered_path
-    filtered_path=$(path_without devcontainer)
+    filtered_path=$(path_hiding devcontainer)
     PATH="${filtered_path%:}" run "$RALPH" sandbox --rebuild
     [[ "$status" -ne 0 ]]
     [[ "$output" == *"'devcontainer' CLI not found"* ]]

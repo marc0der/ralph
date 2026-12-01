@@ -235,17 +235,8 @@ use_relative_share_dir() {
     export RALPH_SHARE_DIR=.ralph-share
 }
 
-# Helper: build a PATH that hides a specific command. On NixOS and Ubuntu,
-# coreutils share a directory, so hiding one command may hide others.
-path_without() {
-    local cmd="$1"
-    echo "$PATH" | tr ':' '\n' | while read -r dir; do
-        [[ -x "$dir/$cmd" ]] || printf "%s:" "$dir"
-    done
-}
-
 # Helper: print PATH with each directory that holds command $1 replaced by a copy of it, as
-# symlinks, minus that command. Unlike path_without, it keeps every other command of the directory.
+# symlinks, minus that command, so every other command of the directory stays on PATH.
 path_hiding() {
     local cmd="$1" dir entry shadow dirs=()
     IFS=: read -ra dirs <<< "$PATH"
