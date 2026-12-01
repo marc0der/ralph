@@ -1000,6 +1000,14 @@ PASS
     grep -qF 'A bullet carries no date.' "$prompt"
 }
 
+@test "the retro prompt counts a rule as prose and gives the commit message reason" {
+    prompt="$BATS_TEST_DIRNAME/../prompts/retro.md"
+    grep -qF 'the rules directory they name' "$prompt"
+    grep -qF ', rule, spec or code comment says it in words.' "$prompt"
+    grep -qF 'no pass reads a commit for its content' "$prompt"
+    run ! grep -qF 'plan and build never read' "$prompt"
+}
+
 @test "the progress template names the date command and the zone" {
     template="$BATS_TEST_DIRNAME/../templates/PROGRESS.md"
     grep -qF '### [YYYY-MM-DD HH:mm]' "$template"
