@@ -469,8 +469,12 @@ cmd_archive() {
 }
 
 # specs/030-install-layout.md §3.2. $1 is the shipped path that is missing.
-fail_missing_share_file() {
+print_missing_share_file() {
     echo "Error: ralph cannot find $1; $SHARE_DIR_HINT" >&2
+}
+
+fail_missing_share_file() {
+    print_missing_share_file "$1"
     exit 1
 }
 
@@ -3487,7 +3491,7 @@ cmd_auto() {
             local f
             for f in IMPLEMENTATION_PLAN.md PROGRESS.md; do
                 if [[ ! -f $f ]]; then
-                    echo "Error: '$f' is missing after init; check the template in $SHARE_DIR/templates." >&2
+                    print_missing_share_file "$SHARE_DIR/templates/$f"
                     auto_report
                     exit 1
                 fi

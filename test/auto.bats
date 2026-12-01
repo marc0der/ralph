@@ -283,8 +283,7 @@ seed_resume_state() {
     rm -f "$RALPH_SHARE_DIR/templates/IMPLEMENTATION_PLAN.md"
     run_auto --skip-push --no-metrics
     [[ "$status" -eq 1 ]]
-    [[ "$output" == *"IMPLEMENTATION_PLAN.md"* ]]
-    [[ "$output" == *"templates"* ]]
+    [[ "$output" == *"Error: ralph cannot find $RALPH_SHARE_DIR/templates/IMPLEMENTATION_PLAN.md; set RALPH_SHARE_DIR"* ]]
 }
 
 # --- State file write and removal -------------------------------------------
