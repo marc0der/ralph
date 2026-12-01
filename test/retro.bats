@@ -725,6 +725,14 @@ PASS
     [[ "$output" == *"a bullet carries no date"* ]]
 }
 
+@test "a retro pass that writes a bullet with no space after the dash fails the format check" {
+    setup_format_pass <<'PASS'
+printf '# Learnings\n\n-foo\n' > .ralph/learnings.md
+PASS
+    run_retro_expecting_format_failure 3
+    [[ "$output" == *'expected a bullet "- <text>" or a blank line'* ]]
+}
+
 # Helper: print a pass script that writes a file of $1 bullets of $2 words.
 bullets_pass() {
     cat <<PASS
