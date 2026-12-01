@@ -32,8 +32,9 @@ Never match the quotes in glibc's `getopt` error message.
 *Why:* Homebrew's `gnu-getopt` on macOS takes its message from the macOS C library, which leaves
 the quotes out.
 
-## RULE-005: `path_without` hides a directory
+## RULE-005: Hide a command with `path_hiding`
 
-`path_without` removes every `PATH` directory that holds the command. Assert only what that
-command's absence causes.
-*Why:* on NixOS and Ubuntu coreutils share a directory, so hiding one command hides others.
+To hide a command from a test, build its `PATH` with `path_hiding` from `test/test_helper.bash`.
+Never remove a whole directory from `PATH`.
+*Why:* on NixOS and Ubuntu coreutils share a directory, so removing it hides other commands too;
+`path_hiding` shadows that directory without the one command.
