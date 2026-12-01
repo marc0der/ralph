@@ -645,6 +645,36 @@ make_install() {
     [[ "$(ls -i "$cache/share/ralph/prompts/build.md")" == "$unchanged_inode" ]]
 }
 
+@test "sandbox refreshes the share copy when a file becomes a directory" {
+    setup_sandbox_mock
+    make_install "$TEST_DIR/install1"
+    make_install "$TEST_DIR/install2"
+    echo "file" > "$TEST_DIR/install1/share/ralph/extra"
+    mkdir -p "$TEST_DIR/install2/share/ralph/extra"
+    echo "added" > "$TEST_DIR/install2/share/ralph/extra/new.txt"
+
+    run env -u RALPH_SHARE_DIR "$TEST_DIR/install1/bin/ralph" sandbox
+    [[ "$status" -eq 0 ]]
+    run env -u RALPH_SHARE_DIR "$TEST_DIR/install2/bin/ralph" sandbox
+    [[ "$status" -eq 0 ]]
+    diff -r "$TEST_DIR/install2/share/ralph" "$HOME/.cache/ralph/sandbox/share/ralph"
+}
+
+@test "sandbox refreshes the share copy when a directory becomes a file" {
+    setup_sandbox_mock
+    make_install "$TEST_DIR/install1"
+    make_install "$TEST_DIR/install2"
+    mkdir -p "$TEST_DIR/install1/share/ralph/extra"
+    echo "added" > "$TEST_DIR/install1/share/ralph/extra/new.txt"
+    echo "file" > "$TEST_DIR/install2/share/ralph/extra"
+
+    run env -u RALPH_SHARE_DIR "$TEST_DIR/install1/bin/ralph" sandbox
+    [[ "$status" -eq 0 ]]
+    run env -u RALPH_SHARE_DIR "$TEST_DIR/install2/bin/ralph" sandbox
+    [[ "$status" -eq 0 ]]
+    diff -r "$TEST_DIR/install2/share/ralph" "$HOME/.cache/ralph/sandbox/share/ralph"
+}
+
 @test "sandbox writes no file in the copy when the install is unchanged" {
     setup_sandbox_mock
     run "$RALPH" sandbox
