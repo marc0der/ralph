@@ -1461,8 +1461,9 @@ print_retro_summary() {
 # the pass started without a file.
 finish_retro_pass() {
     [[ "$RALPH_RETRO_ARMED" == "true" ]] || return 0
-    print_retro_summary "$RALPH_RETRO_BACKUP" "$LEARNINGS_FILE"
+    # Disarm first: once the summary prints, an interrupt must not restore the old file.
     RALPH_RETRO_ARMED=false
+    print_retro_summary "$RALPH_RETRO_BACKUP" "$LEARNINGS_FILE"
     mkdir -p "$ARCHIVE_DIR"
     if [[ -n "$RALPH_RETRO_BACKUP" ]]; then
         mv -f -- "$RALPH_RETRO_BACKUP" "$LEARNINGS_PREV_FILE"
