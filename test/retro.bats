@@ -701,6 +701,30 @@ PASS
     [[ "$output" == *"a bullet carries no date"* ]]
 }
 
+@test "a retro pass that writes a date with no space before it fails the format check" {
+    setup_format_pass <<'PASS'
+printf '# Learnings\n\n- dated(confirmed 2026-11-14)\n' > .ralph/learnings.md
+PASS
+    run_retro_expecting_format_failure 3
+    [[ "$output" == *"a bullet carries no date"* ]]
+}
+
+@test "a retro pass that writes a date after a tab fails the format check" {
+    setup_format_pass <<'PASS'
+printf '# Learnings\n\n- dated\t(confirmed 2026-11-14)\n' > .ralph/learnings.md
+PASS
+    run_retro_expecting_format_failure 3
+    [[ "$output" == *"a bullet carries no date"* ]]
+}
+
+@test "a retro pass that writes a date with a trailing blank fails the format check" {
+    setup_format_pass <<'PASS'
+printf '# Learnings\n\n- dated (confirmed 2026-11-14) \n' > .ralph/learnings.md
+PASS
+    run_retro_expecting_format_failure 3
+    [[ "$output" == *"a bullet carries no date"* ]]
+}
+
 # Helper: print a pass script that writes a file of $1 bullets of $2 words.
 bullets_pass() {
     cat <<PASS
