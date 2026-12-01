@@ -85,6 +85,16 @@ relative_target() {
     cmp PROMPT_plan.md "$CHECKOUT/share/ralph/prompts/plan.md"
 }
 
+@test "RALPH_CONFIG_DIR alone does not redirect the share directory lookup" {
+    unset RALPH_SHARE_DIR
+    mkdir -p "$TEST_DIR/legacy/prompts"
+    echo "# legacy marker" > "$TEST_DIR/legacy/prompts/plan.md"
+    RALPH_CONFIG_DIR="$TEST_DIR/legacy" run "$RALPH" init --prompts
+    [[ "$status" -eq 0 ]]
+    cmp PROMPT_plan.md "$CHECKOUT/share/ralph/prompts/plan.md"
+    run ! cmp -s PROMPT_plan.md "$TEST_DIR/legacy/prompts/plan.md"
+}
+
 @test "a copy of bin and share under a prefix runs init --prompts --config" {
     unset RALPH_SHARE_DIR
     mkdir "$TEST_DIR/prefix"
