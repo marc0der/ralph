@@ -51,6 +51,18 @@ load test_helper
     [[ "$output" == *"[dry-run] Would run"* ]]
 }
 
+@test "build with no ralph.yaml ignores the shipped config template" {
+    local no_yq_path
+    no_yq_path=$(path_hiding yq)
+    "$RALPH" init
+    seed_open_item
+    printf 'build:\n  effort: low\n' > "$RALPH_SHARE_DIR/templates/config.yaml"
+    PATH="${no_yq_path%:}" run "$RALPH" build --dry-run -n 1
+    [[ "$status" -eq 0 ]]
+    [[ "$(card_row config "$output" build)" == "config: built-in (no config file) [build]" ]]
+    [[ "$(card_row backend "$output" build)" == "backend: claude model: sonnet effort: xhigh" ]]
+}
+
 @test "build with ralph.yaml and no yq fails naming the file and none" {
     local no_yq_path
     no_yq_path=$(path_hiding yq)
