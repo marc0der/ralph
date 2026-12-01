@@ -49,6 +49,7 @@ You write the whole file again. Follow these rules:
 - Read the current learnings as candidates, together with the cycle's candidates.
 - Apply admission tests 1 and 3 to the cycle's new candidates only. A current learning leaves through the removal rules or the rank.
 - Merge a candidate into an existing learning that says the same thing. Never duplicate a learning.
+- Copy a current learning that stays word for word. Change its text only when this cycle corrects it or you merge a candidate into it.
 - Remove a learning that this cycle contradicts. For example, remove the JDK 11 learning when JDK 11 is now installed.
 - Remove a learning that `AGENTS.md`, `CLAUDE.md`, a rule, a spec or a code comment now states. A commit message does not count, because no pass reads a commit for its content.
 - Text in an example block of a spec or a prompt does not state a learning.
@@ -65,6 +66,8 @@ Put each learning in one of three tiers, by what a future cycle loses without it
 Every tier 1 learning ranks above every tier 2 learning. Every tier 2 learning ranks above every tier 3 learning.
 
 Inside one tier, rank a learning by how likely the next cycle is to need it. A learning that this cycle needed again moves up. Age does not change the rank.
+
+A new candidate outranks a current learning only when it sits in a higher tier, or when this cycle's evidence shows the next cycle is more likely to need it. On a close call, keep the current learning.
 
 Write at most 10 learnings. The first bullet is the most important, so the file order is the rank. When more than 10 learnings remain after the removals, rank them all together and drop the lowest. Keep no record of a learning that leaves.
 
