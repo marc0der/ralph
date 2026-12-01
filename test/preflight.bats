@@ -19,6 +19,23 @@ load test_helper
     [[ "$output" == *"On macOS: brew install bash, then put Homebrew's bin first on PATH."* ]]
 }
 
+# BASH_VERSINFO is read-only, so the check block runs with renamed version variables.
+@test "the bash version check stops 4.3 and passes 4.4" {
+    local check
+    # shellcheck disable=SC2016  # the sed pattern matches a literal ${BASH_VERSINFO[0]}
+    check=$(sed -n '/^if \[ "\${BASH_VERSINFO\[0\]}"/,/^fi$/p' "$RALPH" \
+        | sed -e 's/BASH_VERSINFO/FAKE_VERSINFO/g' -e 's/BASH_VERSION/FAKE_VERSION/g')
+    [[ "$check" == *FAKE_VERSINFO* ]]
+
+    run bash -c "FAKE_VERSINFO=(4 3 48); FAKE_VERSION=4.3.48; $check"
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"Error: ralph needs bash 4.4 or later; this is bash 4.3.48."* ]]
+
+    run bash -c "FAKE_VERSINFO=(4 4 0); FAKE_VERSION=4.4.0; $check"
+    [[ "$status" -eq 0 ]]
+    [[ -z "$output" ]]
+}
+
 # Helper: put a getopt on PATH whose -T exits 0, as BSD getopt does.
 create_bsd_getopt() {
     mkdir -p "$TEST_DIR/bin"
