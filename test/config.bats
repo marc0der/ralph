@@ -676,8 +676,9 @@ run_retro_with_config() {
 
 # Helper: the card rows of a --dry-run in each phase, with the source cut from config.
 # Review and retro run first, while the plan holds no open item; plan, build and fix follow one.
+# With EXPECTED_SOURCE given, returns 1 when a phase's uncut config row names another source.
 dry_run_card_rows() {
-    local phase card_stderr
+    local expected_source="${1:-}" phase card_stderr
     seed_progress_entry
     grep -v '^- \[ \]' IMPLEMENTATION_PLAN.md > plan.tmp && mv plan.tmp IMPLEMENTATION_PLAN.md
     for phase in review retro plan build fix; do
@@ -685,6 +686,9 @@ dry_run_card_rows() {
         local args=()
         [[ "$phase" == plan ]] && args=(-g goal)
         card_stderr=$("$RALPH" "$phase" --dry-run "${args[@]}" 2>&1 >/dev/null) || return 1
+        if [[ -n "$expected_source" ]]; then
+            [[ "$(card_row config "$card_stderr" "$phase")" == "config: $expected_source [$phase]" ]] || return 1
+        fi
         card_row backend "$card_stderr" "$phase"
         card_row config "$card_stderr" "$phase" | sed 's/^config: .* \[/config: [/'
         card_row iterations "$card_stderr" "$phase"
@@ -700,9 +704,9 @@ dry_run_card_rows() {
     seed_cycle_base
     cp "$BATS_TEST_DIRNAME/../share/ralph/templates/config.yaml" ralph.yaml
     local shipped builtin
-    shipped=$(dry_run_card_rows)
+    shipped=$(dry_run_card_rows "./ralph.yaml (local)")
     rm ralph.yaml
-    builtin=$(dry_run_card_rows)
+    builtin=$(dry_run_card_rows "built-in (no config file)")
     [[ "$(grep -c '^config: \[' <<< "$shipped")" -eq 5 ]]
     [[ "$(grep '^config: \[' <<< "$shipped" | tr '\n' ' ')" == "config: [review] config: [retro] config: [plan] config: [build] config: [fix] " ]]
     [[ "$shipped" == "$builtin" ]]
