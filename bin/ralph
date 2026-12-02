@@ -768,8 +768,12 @@ sandbox_clean() {
         exit 1
     fi
 
-    local container_list
-    container_list=$(docker ps -a --filter "label=$(sandbox_id_label)" --format '{{.ID}}')
+    local labelled old_layout container_list
+    labelled=$(docker ps -a --filter "label=$(sandbox_id_label)" --format '{{.ID}}')
+    old_layout=$(docker ps -a --format '{{.ID}}' \
+        --filter "label=devcontainer.local_folder=$PWD" \
+        --filter "label=devcontainer.config_file=${HOME:-}/.config/ralph/container/devcontainer.json")
+    container_list=$(printf '%s\n' "$labelled" "$old_layout" | awk 'NF && !seen[$0]++')
 
     if [[ -z "$container_list" ]]; then
         echo "No sandbox container found for $PWD"
