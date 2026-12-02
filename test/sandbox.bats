@@ -599,6 +599,40 @@ MOCKEOF
     run ! grep -q '^rm' "$docker_log"
 }
 
+@test "sandbox clean removes the old-layout container of this workspace only" {
+    local mock_bin="$TEST_DIR/mock-bin" docker_log="$TEST_DIR/docker.log" docker_table="$TEST_DIR/docker.table"
+    mkdir -p "$mock_bin"
+    local old_config="devcontainer.config_file=$HOME/.config/ralph/container/devcontainer.json"
+    {
+        printf 'new1\tralph.workspace=%s\n' "$PWD"
+        printf 'old1\tdevcontainer.local_folder=%s\t%s\n' "$PWD" "$old_config"
+        printf 'old2\tdevcontainer.local_folder=%s\t%s\n' "$TEST_DIR/other" "$old_config"
+    } > "$docker_table"
+    cat > "$mock_bin/docker" << 'MOCKEOF'
+#!/usr/bin/env bash
+case "$1" in
+    ps)
+        printf '%s\n' "$*" >> "$DOCKER_CALL_LOG"
+        while IFS= read -r container; do
+            matched=1 previous=""
+            for arg in "$@"; do
+                if [[ "$previous" == --filter ]]; then
+                    [[ $'\t'"$container"$'\t' == *$'\t'"${arg#label=}"$'\t'* ]] || matched=0
+                fi
+                previous="$arg"
+            done
+            if [[ "$matched" -eq 1 ]]; then printf '%s\n' "${container%%$'\t'*}"; fi
+        done < "$DOCKER_TABLE"
+        ;;
+    rm) printf '%s\n' "$*" >> "$DOCKER_CALL_LOG" ;;
+esac
+MOCKEOF
+    chmod +x "$mock_bin/docker"
+    DOCKER_CALL_LOG="$docker_log" DOCKER_TABLE="$docker_table" PATH="$mock_bin:$PATH" run "$RALPH" sandbox clean
+    [[ "$status" -eq 0 ]]
+    [[ "$(grep '^rm' "$docker_log")" == "rm -f new1 old1" ]]
+}
+
 # ─── sandbox script copy ────────────────────────────────────────────────────
 # The container mounts a copy of the script, so the copy must be the running
 # script, never a wrapper that a package puts first on PATH.
