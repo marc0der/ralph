@@ -5,7 +5,7 @@ load test_helper
 # The legacy install warning of specs/031-install-layout.md §3.6. `archive` with
 # no artifacts is the probe command: it exits 0 and prints one known stdout line.
 
-WARNING_LINE="Warning: ralph no longer reads ~/.config/ralph or RALPH_CONFIG_DIR, which install.sh set up."
+WARNING_LINE="Warning: ralph no longer reads ~/.config/ralph or RALPH_CONFIG_DIR, which an older install set up."
 
 # Helper: print how many warning lines $stderr holds.
 warning_count() {
@@ -17,7 +17,7 @@ assert_one_warning() {
     [[ "$status" -eq 0 ]]
     [[ "$output" == "Nothing to archive." ]]
     [[ "$(warning_count)" -eq 1 ]]
-    [[ "$stderr" == "$WARNING_LINE"$'\n'"Remove them; to keep custom settings, copy config.yaml to ./ralph.yaml where none exists. See the README." ]]
+    [[ "$stderr" == "$WARNING_LINE"$'\n'"Remove them; ./install.sh from a Ralph checkout removes what it once wrote. To keep custom settings, copy config.yaml to ./ralph.yaml where none exists. See the README." ]]
 }
 
 @test "a ~/.config/ralph/prompts directory prints one warning" {

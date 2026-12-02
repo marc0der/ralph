@@ -3513,8 +3513,8 @@ warn_legacy_install() {
     local legacy_dir="${HOME:-}/.config/ralph"
     if [[ -n "${RALPH_CONFIG_DIR:-}" || -e "$legacy_dir/prompts" \
         || -e "$legacy_dir/container" || -e "$legacy_dir/config.yaml" ]]; then
-        echo "Warning: ralph no longer reads ~/.config/ralph or RALPH_CONFIG_DIR, which install.sh set up." >&2
-        echo "Remove them; to keep custom settings, copy config.yaml to ./ralph.yaml where none exists. See the README." >&2
+        echo "Warning: ralph no longer reads ~/.config/ralph or RALPH_CONFIG_DIR, which an older install set up." >&2
+        echo "Remove them; ./install.sh from a Ralph checkout removes what it once wrote. To keep custom settings, copy config.yaml to ./ralph.yaml where none exists. See the README." >&2
     fi
 }
 
