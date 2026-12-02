@@ -5,8 +5,8 @@ For `bin/ralph`.
 ## RULE-001: One script
 
 Put all code in `bin/ralph`. Never source a library or call a helper script.
-*Why:* an install copies `bin/` and `share/`, and `share/ralph/` holds data, not code; a helper
-script or library has no place in that layout.
+*Why:* `ralph_fn` in `test/test_helper.bash` loads functions by sourcing `bin/ralph` alone; code
+anywhere else is invisible to the suite.
 
 ## RULE-002: Check dependencies first
 
