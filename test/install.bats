@@ -51,6 +51,19 @@ create_noop_command() {
     chmod +x "$TEST_DIR/bin/$1"
 }
 
+# Helper: write every path a past install.sh wrote under $HOME/.config/ralph, with a shipped
+# config.yaml.
+seed_legacy() {
+    local legacy_dir="$HOME/.config/ralph" name
+    for name in prompts/plan.md prompts/build.md prompts/review.md prompts/retro.md \
+        templates/PROGRESS.md templates/IMPLEMENTATION_PLAN.md \
+        container/Dockerfile container/devcontainer.json skills/commit/SKILL.md; do
+        mkdir -p "$legacy_dir/${name%/*}"
+        echo "shipped" > "$legacy_dir/$name"
+    done
+    cp "$CHECKOUT/test/fixtures/legacy-config.yaml" "$legacy_dir/config.yaml"
+}
+
 @test "a fresh install creates an executable bin/ralph that runs init --prompts --config" {
     unset RALPH_SHARE_DIR
     run_install "$TEST_DIR/prefix"
@@ -341,4 +354,40 @@ create_noop_command() {
     PATH="${no_ralph_path%:}" run_install --separate-stderr "$TEST_DIR/prefix"
     [[ "$status" -eq 0 ]]
     [[ "$stderr" != *"the first ralph on PATH is"* ]]
+}
+
+@test "a seeded legacy install loses HOME/.config/ralph, with a Removed line per directory" {
+    local legacy_dir="$HOME/.config/ralph" name
+    seed_legacy
+    run_install "$TEST_DIR/prefix"
+    [[ "$status" -eq 0 ]]
+    [[ ! -e "$legacy_dir" ]]
+    for name in prompts templates container skills/commit skills config.yaml; do
+        grep -qxF "Removed: $legacy_dir/$name" <<< "$output"
+    done
+    grep -qxF "Removed: $legacy_dir" <<< "$output"
+}
+
+@test "an edited legacy config.yaml stays, and the output names ./ralph.yaml" {
+    local config="$HOME/.config/ralph/config.yaml"
+    seed_legacy
+    echo "# edited" >> "$config"
+    cp "$config" "$TEST_DIR/edited-config.yaml"
+    run_install "$TEST_DIR/prefix"
+    [[ "$status" -eq 0 ]]
+    cmp "$TEST_DIR/edited-config.yaml" "$config"
+    grep -qxF "Kept: $config" <<< "$output"
+    grep -qxF "ralph no longer reads this file. Put its settings in ./ralph.yaml in each workspace that has none." <<< "$output"
+    grep -qxF "ralph warns about the file until you delete it." <<< "$output"
+}
+
+@test "an extra legacy file stays with a Kept line, and HOME/.config/ralph stays" {
+    local legacy_dir="$HOME/.config/ralph"
+    seed_legacy
+    echo "mine" > "$legacy_dir/prompts/mine.md"
+    run_install "$TEST_DIR/prefix"
+    [[ "$status" -eq 0 ]]
+    [[ "$(cat "$legacy_dir/prompts/mine.md")" == "mine" ]]
+    [[ ! -e "$legacy_dir/prompts/plan.md" ]]
+    grep -qxF "Kept: $legacy_dir/prompts/mine.md" <<< "$output"
 }
