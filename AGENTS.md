@@ -17,6 +17,7 @@ files it edits.
 | Path | Holds |
 |------|-------|
 | `bin/ralph` | The whole CLI |
+| `install.sh` | The prefix installer |
 | `share/ralph/prompts/` | The prompt for each pass: `plan.md`, `build.md`, `review.md`, `retro.md` |
 | `share/ralph/templates/` | `IMPLEMENTATION_PLAN.md`, `PROGRESS.md` and `config.yaml` templates |
 | `share/ralph/container/` | The devcontainer `Dockerfile` and `devcontainer.json` |
@@ -30,7 +31,7 @@ files it edits.
 The full verification command, the same checks CI runs:
 
 ```bash
-shellcheck bin/ralph test/*.bats test/test_helper.bash && bats test/
+shellcheck bin/ralph install.sh test/*.bats test/test_helper.bash && bats test/
 ```
 
 While you iterate:

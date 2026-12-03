@@ -2,6 +2,9 @@
 
 For `bin/ralph`.
 
+`install.sh` is a separate installer that runs under bash 3.2. It shares no code with `bin/ralph`,
+so only RULE-003 and RULE-005 apply to it.
+
 ## RULE-001: One script
 
 Put all code in `bin/ralph`. Never source a library or call a helper script.
