@@ -158,6 +158,16 @@ list_old_sandboxes() {
     fi
 }
 
+has_running_sandbox() {
+    local state
+    while IFS=$'\t' read -r _ state _; do
+        if [ "$state" = running ]; then
+            return 0
+        fi
+    done <<< "$1"
+    return 1
+}
+
 report_old_sandboxes() {
     local id folder
     while IFS=$'\t' read -r id _ folder; do
@@ -270,5 +280,10 @@ warn_no_devcontainer
 warn_other_ralph
 
 OLD_SANDBOXES="$(list_old_sandboxes)"
-migrate_legacy
+if has_running_sandbox "$OLD_SANDBOXES"; then
+    echo "An old-layout sandbox is running, so nothing under $HOME/.config/ralph was removed."
+    echo "Run install.sh again once that sandbox stops."
+else
+    migrate_legacy
+fi
 report_old_sandboxes "$OLD_SANDBOXES"
