@@ -84,6 +84,28 @@ warn_non_gnu_getopt() {
     fi
 }
 
+warn_no_mikefarah_yq() {
+    local version_line
+    version_line="$(yq --version 2>/dev/null || true)"
+    if ! [[ "$version_line" == *mikefarah* && "$version_line" =~ version\ v?4\. ]]; then
+        echo "Warning: yq is missing or is not mikefarah yq v4 (https://github.com/mikefarah/yq); ralph needs it only with a ./ralph.yaml." >&2
+    fi
+}
+
+warn_no_devcontainer() {
+    if ! command -v devcontainer >/dev/null 2>&1; then
+        echo "Warning: the devcontainer CLI is not on PATH; ralph sandbox needs it." >&2
+    fi
+}
+
+warn_other_ralph() {
+    local found
+    # -ef, because PATH and PREFIX can spell the installed file differently
+    if found="$(command -v ralph)" && ! [ "$found" -ef "$PREFIX/bin/ralph" ]; then
+        echo "Warning: the first ralph on PATH is $found, not $PREFIX/bin/ralph; delete it if it is an old install." >&2
+    fi
+}
+
 if [ "$#" -gt 1 ]; then
     usage_error "unexpected argument: $2"
 fi
@@ -156,3 +178,6 @@ echo "Shipped files: $PREFIX/share/ralph"
 warn_off_path
 warn_old_bash
 warn_non_gnu_getopt
+warn_no_mikefarah_yq
+warn_no_devcontainer
+warn_other_ralph
