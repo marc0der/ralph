@@ -52,6 +52,38 @@ roll_back() {
     delete_staged "$STAGE_DIR"
 }
 
+warn_off_path() {
+    case ":$PATH:" in
+        *":$PREFIX/bin:"*) ;;
+        *)
+            echo "Warning: $PREFIX/bin is not on PATH; add this line to your shell profile:" >&2
+            echo "export PATH=\"$PREFIX/bin:\$PATH\"" >&2
+            ;;
+    esac
+}
+
+warn_old_bash() {
+    local found major minor
+    # C locale, because bash translates its version line
+    found="$(LC_ALL=C bash --version 2>/dev/null | sed -n '1s/.*version \([0-9][0-9]*\.[0-9][0-9]*\).*/\1/p')" || found=""
+    major="${found%.*}"
+    minor="${found#*.}"
+    if [ -z "$found" ] || [ "$major" -lt 4 ] || { [ "$major" -eq 4 ] && [ "$minor" -lt 4 ]; }; then
+        echo "Warning: ralph needs bash 4.4 or later; the first bash on PATH is ${found:-of unknown version}." >&2
+        echo "On macOS: brew install bash, then put Homebrew's bin first on PATH." >&2
+    fi
+}
+
+warn_non_gnu_getopt() {
+    local getopt_status=0 getopt_path
+    getopt -T >/dev/null 2>&1 || getopt_status=$?
+    if [ "$getopt_status" -ne 4 ]; then
+        getopt_path="$(command -v getopt)" || getopt_path=none
+        echo "Warning: ralph needs GNU getopt (util-linux); $getopt_path is not." >&2
+        echo "On macOS: brew install gnu-getopt, then put \"\$(brew --prefix gnu-getopt)/bin\" first on PATH." >&2
+    fi
+}
+
 if [ "$#" -gt 1 ]; then
     usage_error "unexpected argument: $2"
 fi
@@ -120,3 +152,7 @@ delete_staged "$STAGE_DIR"
 VERSION="$(sed -n 's/^VERSION="\(.*\)"$/\1/p' "$PREFIX/bin/ralph")"
 echo "Installed ralph $VERSION to $PREFIX/bin/ralph"
 echo "Shipped files: $PREFIX/share/ralph"
+
+warn_off_path
+warn_old_bash
+warn_non_gnu_getopt
