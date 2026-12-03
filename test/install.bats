@@ -226,6 +226,41 @@ seed_legacy() {
     [[ "$status" -eq 0 ]]
 }
 
+@test "copy edge case of a directory at bin/ralph exits 1 and creates no share" {
+    local prefix="$TEST_DIR/prefix"
+    mkdir -p "$prefix/bin/ralph"
+    run_install --separate-stderr "$prefix"
+    [[ "$status" -eq 1 ]]
+    grep -qxF "Error: $prefix/bin/ralph is a directory" <<< "$stderr"
+    [[ ! -e "$prefix/share" ]]
+}
+
+@test "copy edge case of a bin/ralph link to a directory leaves a file and an empty directory" {
+    local prefix="$TEST_DIR/prefix"
+    mkdir -p "$prefix/bin" "$TEST_DIR/linked"
+    ln -s "$TEST_DIR/linked" "$prefix/bin/ralph"
+    run_install "$prefix"
+    [[ "$status" -eq 0 ]]
+    [[ -f "$prefix/bin/ralph" && ! -L "$prefix/bin/ralph" ]]
+    cmp "$prefix/bin/ralph" "$CHECKOUT/bin/ralph"
+    [[ -d "$TEST_DIR/linked" ]]
+    [[ -z "$(ls -A "$TEST_DIR/linked")" ]]
+}
+
+@test "copy edge case of an old share that cannot be deleted warns and exits 0" {
+    [[ "$(id -u)" -ne 0 ]] || skip "root deletes files from a read-only directory"
+    local prefix="$TEST_DIR/prefix"
+    run_install "$prefix"
+    [[ "$status" -eq 0 ]]
+    chmod a-w "$prefix/share/ralph/prompts"
+    run_install --separate-stderr "$prefix"
+    chmod -R u+w "$prefix/share"
+    [[ "$status" -eq 0 ]]
+    [[ "$stderr" == *"Warning: could not delete $prefix/share/.ralph."* ]]
+    assert_success_lines "$prefix" "$output"
+    diff -r "$CHECKOUT/share/ralph" "$prefix/share/ralph"
+}
+
 @test "a PREFIX/bin off PATH gives the export PATH warning" {
     local prefix="$TEST_DIR/prefix"
     run_install --separate-stderr "$prefix"
