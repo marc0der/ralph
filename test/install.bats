@@ -561,6 +561,18 @@ seed_legacy() {
     grep -qxF "Kept: $legacy_dir/prompts/mine.md" <<< "$output"
 }
 
+@test "a partial tree with only prompts/plan.md gets Removed lines for its three paths alone" {
+    local legacy_dir="$HOME/.config/ralph"
+    mkdir -p "$legacy_dir/prompts"
+    echo "shipped" > "$legacy_dir/prompts/plan.md"
+    run_install "$TEST_DIR/prefix"
+    [[ "$status" -eq 0 ]]
+    [[ ! -e "$legacy_dir" ]]
+    [[ "$(grep '^Removed: ' <<< "$output")" == "Removed: $legacy_dir/prompts/plan.md
+Removed: $legacy_dir/prompts
+Removed: $legacy_dir" ]]
+}
+
 @test "migration without HOME/.config/ralph prints no Removed line" {
     run_install "$TEST_DIR/prefix"
     [[ "$status" -eq 0 ]]
