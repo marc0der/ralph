@@ -14,6 +14,7 @@ IGNORE_WARNING="Warning: install.sh ignores RALPH_BIN_DIR and RALPH_CONFIG_DIR; 
 USAGE=$'Usage: ./install.sh [PREFIX]\n       ./install.sh --help'
 
 # Helper: run install.sh with a stub docker first on PATH, so no test reaches the host's docker.
+# INSTALL_BASH names another bash to run it with.
 run_install() {
     local run_flag=""
     if [[ "${1:-}" == "--separate-stderr" ]]; then
@@ -23,7 +24,7 @@ run_install() {
     mkdir -p "$TEST_DIR/docker-bin"
     printf '#!/bin/sh\nexit 0\n' > "$TEST_DIR/docker-bin/docker"
     chmod +x "$TEST_DIR/docker-bin/docker"
-    PATH="$TEST_DIR/docker-bin:$PATH" run ${run_flag:+"$run_flag"} "$BASH" "$INSTALL" "$@"
+    PATH="$TEST_DIR/docker-bin:$PATH" run ${run_flag:+"$run_flag"} "${INSTALL_BASH:-$BASH}" "$INSTALL" "$@"
 }
 
 # Helper: assert that text $2 holds both success lines of an install under prefix $1.
@@ -33,6 +34,13 @@ assert_success_lines() {
     [[ "$version" == "ralph "?* ]]
     grep -qxF "Installed ralph ${version#ralph } to $prefix/bin/ralph" <<< "$text"
     grep -qxF "Shipped files: $prefix/share/ralph" <<< "$text"
+}
+
+# Helper: put a bash on PATH whose --version prints the given line.
+create_fake_bash() {
+    mkdir -p "$TEST_DIR/bin"
+    printf '#!/bin/sh\necho "%s"\n' "$1" > "$TEST_DIR/bin/bash"
+    chmod +x "$TEST_DIR/bin/bash"
 }
 
 @test "a fresh install creates an executable bin/ralph that runs init --prompts --config" {
@@ -187,4 +195,89 @@ assert_success_lines() {
     [[ "$status" -eq 0 ]]
     run "$prefix/bin/ralph" init --prompts
     [[ "$status" -eq 0 ]]
+}
+
+@test "a PREFIX/bin off PATH gives the export PATH warning" {
+    local prefix="$TEST_DIR/prefix"
+    run_install --separate-stderr "$prefix"
+    [[ "$status" -eq 0 ]]
+    grep -qxF "Warning: $prefix/bin is not on PATH; add this line to your shell profile:" <<< "$stderr"
+    grep -qxF "export PATH=\"$prefix/bin:\$PATH\"" <<< "$stderr"
+}
+
+@test "a PREFIX/bin that ends PATH gives no export PATH warning" {
+    local prefix="$TEST_DIR/prefix"
+    PATH="$PATH:$prefix/bin" run_install --separate-stderr "$prefix"
+    [[ "$status" -eq 0 ]]
+    [[ "$stderr" != *"is not on PATH; add this line"* ]]
+    [[ "$stderr" != *"export PATH="* ]]
+}
+
+@test "a getopt whose -T exits 0 gives the getopt warning and exit 0" {
+    create_bsd_getopt
+    PATH="$TEST_DIR/bin:$PATH" run_install --separate-stderr "$TEST_DIR/prefix"
+    [[ "$status" -eq 0 ]]
+    grep -qxF "Warning: ralph needs GNU getopt (util-linux); $TEST_DIR/bin/getopt is not." <<< "$stderr"
+    grep -qxF "On macOS: brew install gnu-getopt, then put \"\$(brew --prefix gnu-getopt)/bin\" first on PATH." <<< "$stderr"
+}
+
+@test "a getopt whose -T exits 4 gives no getopt warning" {
+    mkdir -p "$TEST_DIR/bin"
+    printf '#!/bin/sh\nexit 4\n' > "$TEST_DIR/bin/getopt"
+    chmod +x "$TEST_DIR/bin/getopt"
+    PATH="$TEST_DIR/bin:$PATH" run_install --separate-stderr "$TEST_DIR/prefix"
+    [[ "$status" -eq 0 ]]
+    [[ "$stderr" != *"ralph needs GNU getopt"* ]]
+}
+
+@test "no getopt on PATH names none in the getopt warning" {
+    local no_getopt_path
+    no_getopt_path=$(path_hiding getopt)
+    PATH="${no_getopt_path%:}" run_install --separate-stderr "$TEST_DIR/prefix"
+    [[ "$status" -eq 0 ]]
+    grep -qxF "Warning: ralph needs GNU getopt (util-linux); none is not." <<< "$stderr"
+}
+
+@test "a bash that reports 3.2 gives the bash warning after both success lines" {
+    local prefix="$TEST_DIR/prefix"
+    create_fake_bash "GNU bash, version 3.2.57(1)-release"
+    PATH="$TEST_DIR/bin:$PATH" run_install --separate-stderr "$prefix"
+    [[ "$status" -eq 0 ]]
+    assert_success_lines "$prefix" "$output"
+    grep -qxF "Warning: ralph needs bash 4.4 or later; the first bash on PATH is 3.2." <<< "$stderr"
+    grep -qxF "On macOS: brew install bash, then put Homebrew's bin first on PATH." <<< "$stderr"
+}
+
+@test "the bash warning covers 4.3 and an unreadable version, and not 4.4 or 5.0" {
+    local version
+    for version in 4.4 5.0; do
+        create_fake_bash "GNU bash, version $version.0(1)-release"
+        PATH="$TEST_DIR/bin:$PATH" run_install --separate-stderr "$TEST_DIR/prefix"
+        [[ "$status" -eq 0 ]]
+        [[ "$stderr" != *"ralph needs bash"* ]]
+    done
+    create_fake_bash "GNU bash, version 4.3.48(1)-release"
+    PATH="$TEST_DIR/bin:$PATH" run_install --separate-stderr "$TEST_DIR/prefix"
+    [[ "$status" -eq 0 ]]
+    grep -qxF "Warning: ralph needs bash 4.4 or later; the first bash on PATH is 4.3." <<< "$stderr"
+    create_fake_bash "not a version line"
+    PATH="$TEST_DIR/bin:$PATH" run_install --separate-stderr "$TEST_DIR/prefix"
+    [[ "$status" -eq 0 ]]
+    grep -qxF "Warning: ralph needs bash 4.4 or later; the first bash on PATH is of unknown version." <<< "$stderr"
+}
+
+@test "/bin/bash older than 4.4 installs, and first on PATH gets the bash warning" {
+    [[ -x /bin/bash ]] || skip "/bin/bash is missing"
+    local major minor
+    read -r major minor <<< "$(/bin/bash -c 'echo "${BASH_VERSINFO[0]} ${BASH_VERSINFO[1]}"')"
+    if [[ "$major" -gt 4 ]] || { [[ "$major" -eq 4 ]] && [[ "$minor" -ge 4 ]]; }; then
+        skip "/bin/bash is $major.$minor, which is 4.4 or later"
+    fi
+    local prefix="$TEST_DIR/prefix"
+    INSTALL_BASH=/bin/bash run_install "$prefix"
+    [[ "$status" -eq 0 ]]
+    PATH="/bin:$PATH" INSTALL_BASH=/bin/bash run_install --separate-stderr "$prefix"
+    [[ "$status" -eq 0 ]]
+    assert_success_lines "$prefix" "$output"
+    grep -qxF "Warning: ralph needs bash 4.4 or later; the first bash on PATH is $major.$minor." <<< "$stderr"
 }
