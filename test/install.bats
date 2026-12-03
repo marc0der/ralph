@@ -167,3 +167,22 @@ run_install() {
     [[ -x "$TEST_DIR/prefix/bin/ralph" ]]
     diff -r "$CHECKOUT/share/ralph" "$TEST_DIR/prefix/share/ralph"
 }
+
+@test "a failed install keeps the old install" {
+    [[ "$(id -u)" -ne 0 ]] || skip "root writes into a read-only directory"
+    local prefix="$TEST_DIR/prefix"
+    run_install "$prefix"
+    [[ "$status" -eq 0 ]]
+    echo "# marker" >> "$prefix/bin/ralph"
+    cp -R "$prefix" "$TEST_DIR/snapshot"
+    chmod a-w "$prefix/share"
+    run_install --separate-stderr "$prefix"
+    [[ "$status" -eq 1 ]]
+    grep -q '^Error: ' <<< "$stderr"
+    diff -r "$TEST_DIR/snapshot" "$prefix"
+    unset RALPH_SHARE_DIR
+    run "$prefix/bin/ralph" version
+    [[ "$status" -eq 0 ]]
+    run "$prefix/bin/ralph" init --prompts
+    [[ "$status" -eq 0 ]]
+}
