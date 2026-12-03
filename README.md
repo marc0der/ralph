@@ -17,9 +17,7 @@ ralph review                           # check the result against the spec
 ## Quick start
 
 ```bash
-git clone git@github.com:marc0der/ralph.git && cd ralph
-mkdir -p ~/.local/opt/ralph && cp -R bin share ~/.local/opt/ralph/
-export PATH="$HOME/.local/opt/ralph/bin:$PATH"   # add this line to your shell profile
+git clone git@github.com:marc0der/ralph.git && cd ralph && ./install.sh
 
 cd your-project
 ralph sandbox                          # step into an isolated container
@@ -31,7 +29,7 @@ ralph build
 
 Or let it run the whole thing for you: `ralph auto -g specs/my-feature.md`.
 
-An install is a copy of `bin/` and `share/` under one prefix, with the prefix's `bin/` on your `PATH`. Ralph finds its prompts, templates and container files from the path of the script, so keep the two directories side by side, or point `RALPH_SHARE_DIR` at the shipped files.
+`./install.sh` installs under `~/.local`, or under a `PREFIX` argument: `./install.sh PREFIX`. When the prefix's `bin/` is off your `PATH`, it prints an `export PATH=` line to add to your shell profile. Ralph finds its prompts, templates and container files from the path of the script, so keep the prefix's `bin/` and `share/` side by side, or point `RALPH_SHARE_DIR` at the shipped files.
 
 You'll need Docker (rootful) and the devcontainer CLI (`npm install -g @devcontainers/cli`) for the sandbox, plus the CLI of whichever agent you use. Ralph needs [mikefarah `yq` v4](https://github.com/mikefarah/yq) only when your project has a `./ralph.yaml`, so install that on the host if it does; the sandbox already has it.
 
@@ -261,7 +259,7 @@ With the `claude` backend, a phase that gets no `model` or `effort` from a flag 
 
 ## Troubleshooting
 
-**`ralph: command not found` after installing.** Copy `bin/` and `share/` into one prefix, such as `~/.local/opt/ralph`, and put that prefix's `bin/` on your `PATH`.
+**`ralph: command not found` after installing.** Add the `export PATH=` line that `./install.sh` printed to your shell profile.
 
 **Ralph can't find the agent's CLI.** Install the one you're using: [Claude Code](https://docs.anthropic.com/en/docs/claude-code), `npm install -g @openai/codex`, `npm install -g @github/copilot` or `npm install -g @earendil-works/pi-coding-agent`.
 
@@ -279,5 +277,6 @@ With the `claude` backend, a phase that gets no `model` or `effort` from a flag 
 nix-shell                      # provides bats and shellcheck
 bats test/
 shellcheck bin/ralph
+shellcheck install.sh
 shellcheck test/*.bats test/test_helper.bash
 ```
