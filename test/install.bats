@@ -536,6 +536,31 @@ seed_legacy() {
     grep -qxF "Kept: $legacy_dir/prompts/mine.md" <<< "$output"
 }
 
+@test "a config.yaml from each older past install is removed" {
+    local legacy_dir="$HOME/.config/ralph" commit
+    for commit in ef37077 40fcb65 12c1292 8a5bbba 601b0a6; do
+        mkdir -p "$legacy_dir"
+        cp "$CHECKOUT/test/fixtures/config-$commit.yaml" "$legacy_dir/config.yaml"
+        run_install "$TEST_DIR/prefix"
+        [[ "$status" -eq 0 ]]
+        grep -qxF "Removed: $legacy_dir/config.yaml" <<< "$output"
+        [[ ! -e "$legacy_dir" ]]
+    done
+}
+
+@test "a past install prompts directory linked elsewhere loses plan.md and keeps mine.md" {
+    local legacy_dir="$HOME/.config/ralph" linked="$TEST_DIR/my-prompts"
+    mkdir -p "$legacy_dir" "$linked"
+    echo "shipped" > "$linked/plan.md"
+    echo "mine" > "$linked/mine.md"
+    ln -s "$linked" "$legacy_dir/prompts"
+    run_install "$TEST_DIR/prefix"
+    [[ "$status" -eq 0 ]]
+    [[ ! -e "$linked/plan.md" ]]
+    [[ "$(cat "$linked/mine.md")" == "mine" ]]
+    grep -qxF "Kept: $legacy_dir/prompts/mine.md" <<< "$output"
+}
+
 @test "migration without HOME/.config/ralph prints no Removed line" {
     run_install "$TEST_DIR/prefix"
     [[ "$status" -eq 0 ]]
