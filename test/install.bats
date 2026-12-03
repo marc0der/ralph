@@ -26,6 +26,15 @@ run_install() {
     PATH="$TEST_DIR/docker-bin:$PATH" run ${run_flag:+"$run_flag"} "$BASH" "$INSTALL" "$@"
 }
 
+# Helper: assert that text $2 holds both success lines of an install under prefix $1.
+assert_success_lines() {
+    local prefix="$1" text="$2" version
+    version="$("$prefix/bin/ralph" version)"
+    [[ "$version" == "ralph "?* ]]
+    grep -qxF "Installed ralph ${version#ralph } to $prefix/bin/ralph" <<< "$text"
+    grep -qxF "Shipped files: $prefix/share/ralph" <<< "$text"
+}
+
 @test "a fresh install creates an executable bin/ralph that runs init --prompts --config" {
     unset RALPH_SHARE_DIR
     run_install "$TEST_DIR/prefix"
@@ -72,16 +81,9 @@ run_install() {
 }
 
 @test "the success lines name the installed ralph version and both paths" {
-    local prefix="$TEST_DIR/prefix" install_output version
-    run_install "$prefix"
+    run_install "$TEST_DIR/prefix"
     [[ "$status" -eq 0 ]]
-    install_output="$output"
-    run "$prefix/bin/ralph" version
-    [[ "$status" -eq 0 ]]
-    [[ "$output" == "ralph "?* ]]
-    version="${output#ralph }"
-    grep -qxF "Installed ralph $version to $prefix/bin/ralph" <<< "$install_output"
-    grep -qxF "Shipped files: $prefix/share/ralph" <<< "$install_output"
+    assert_success_lines "$TEST_DIR/prefix" "$output"
 }
 
 @test "an install writes only bin/ralph and share/ralph under the prefix" {
