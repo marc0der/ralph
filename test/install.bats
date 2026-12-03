@@ -12,6 +12,8 @@ setup_file() {
 
 IGNORE_WARNING="Warning: install.sh ignores RALPH_BIN_DIR and RALPH_CONFIG_DIR; PREFIX replaces RALPH_BIN_DIR."
 USAGE=$'Usage: ./install.sh [PREFIX]\n       ./install.sh --help'
+YQ_WARNING="Warning: yq is missing or is not mikefarah yq v4 (https://github.com/mikefarah/yq); ralph needs it only with a ./ralph.yaml."
+DEVCONTAINER_WARNING="Warning: the devcontainer CLI is not on PATH; ralph sandbox needs it."
 
 # Helper: run install.sh with a stub docker first on PATH, so no test reaches the host's docker.
 # INSTALL_BASH names another bash to run it with.
@@ -41,6 +43,12 @@ create_fake_bash() {
     mkdir -p "$TEST_DIR/bin"
     printf '#!/bin/sh\necho "%s"\n' "$1" > "$TEST_DIR/bin/bash"
     chmod +x "$TEST_DIR/bin/bash"
+}
+
+create_noop_command() {
+    mkdir -p "$TEST_DIR/bin"
+    printf '#!/bin/sh\nexit 0\n' > "$TEST_DIR/bin/$1"
+    chmod +x "$TEST_DIR/bin/$1"
 }
 
 @test "a fresh install creates an executable bin/ralph that runs init --prompts --config" {
@@ -280,4 +288,57 @@ create_fake_bash() {
     [[ "$status" -eq 0 ]]
     assert_success_lines "$prefix" "$output"
     grep -qxF "Warning: ralph needs bash 4.4 or later; the first bash on PATH is $major.$minor." <<< "$stderr"
+}
+
+@test "a missing yq warns that ralph needs it only with a ralph.yaml" {
+    local no_yq_path
+    no_yq_path=$(path_hiding yq)
+    PATH="${no_yq_path%:}" run_install --separate-stderr "$TEST_DIR/prefix"
+    [[ "$status" -eq 0 ]]
+    grep -qxF "$YQ_WARNING" <<< "$stderr"
+}
+
+@test "a yq that is not mikefarah v4 warns, and mikefarah v4 does not" {
+    local version_line
+    for version_line in "yq 3.4.3" "yq version 4.0.0" "yq (https://github.com/mikefarah/yq/) version v3.4.1"; do
+        create_fake_yq "$version_line"
+        PATH="$TEST_DIR/bin:$PATH" run_install --separate-stderr "$TEST_DIR/prefix"
+        [[ "$status" -eq 0 ]]
+        grep -qxF "$YQ_WARNING" <<< "$stderr"
+    done
+    create_fake_yq "yq (https://github.com/mikefarah/yq/) version v4.44.3"
+    PATH="$TEST_DIR/bin:$PATH" run_install --separate-stderr "$TEST_DIR/prefix"
+    [[ "$status" -eq 0 ]]
+    [[ "$stderr" != *"$YQ_WARNING"* ]]
+}
+
+@test "a missing devcontainer CLI warns that ralph sandbox needs it" {
+    local no_devcontainer_path
+    no_devcontainer_path=$(path_hiding devcontainer)
+    PATH="${no_devcontainer_path%:}" run_install --separate-stderr "$TEST_DIR/prefix"
+    [[ "$status" -eq 0 ]]
+    grep -qxF "$DEVCONTAINER_WARNING" <<< "$stderr"
+}
+
+@test "a devcontainer CLI on PATH warns nothing about it" {
+    create_noop_command devcontainer
+    PATH="$TEST_DIR/bin:$PATH" run_install --separate-stderr "$TEST_DIR/prefix"
+    [[ "$status" -eq 0 ]]
+    [[ "$stderr" != *"$DEVCONTAINER_WARNING"* ]]
+}
+
+@test "another ralph earlier on PATH than PREFIX/bin warns and names it" {
+    local prefix="$TEST_DIR/prefix"
+    create_noop_command ralph
+    PATH="$TEST_DIR/bin:$prefix/bin:$PATH" run_install --separate-stderr "$prefix"
+    [[ "$status" -eq 0 ]]
+    grep -qxF "Warning: the first ralph on PATH is $TEST_DIR/bin/ralph, not $prefix/bin/ralph; delete it if it is an old install." <<< "$stderr"
+}
+
+@test "no ralph on PATH exits 0 and warns of no other ralph" {
+    local no_ralph_path
+    no_ralph_path=$(path_hiding ralph)
+    PATH="${no_ralph_path%:}" run_install --separate-stderr "$TEST_DIR/prefix"
+    [[ "$status" -eq 0 ]]
+    [[ "$stderr" != *"the first ralph on PATH is"* ]]
 }
