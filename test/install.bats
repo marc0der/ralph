@@ -489,6 +489,22 @@ seed_legacy() {
     [[ "$stderr" != *"the first ralph on PATH is"* ]]
 }
 
+@test "the install's own ralph first on PATH gets no warning of another ralph" {
+    local prefix="$TEST_DIR/prefix"
+    PATH="$prefix/bin:$PATH" run_install --separate-stderr "$prefix"
+    [[ "$status" -eq 0 ]]
+    [[ "$stderr" != *"the first ralph on PATH is"* ]]
+}
+
+@test "a link on PATH to the install's own ralph gets no warning of another ralph" {
+    local prefix="$TEST_DIR/prefix"
+    mkdir "$TEST_DIR/link"
+    ln -s "$prefix/bin/ralph" "$TEST_DIR/link/ralph"
+    PATH="$TEST_DIR/link:$PATH" run_install --separate-stderr "$prefix"
+    [[ "$status" -eq 0 ]]
+    [[ "$stderr" != *"the first ralph on PATH is"* ]]
+}
+
 @test "a seeded legacy install loses HOME/.config/ralph, with a Removed line per directory" {
     local legacy_dir="$HOME/.config/ralph" name
     seed_legacy
