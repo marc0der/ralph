@@ -24,7 +24,15 @@ run_install() {
         shift
     fi
     mkdir -p "$TEST_DIR/docker-bin"
-    printf '#!/bin/sh\nexit 0\n' > "$TEST_DIR/docker-bin/docker"
+    cat > "$TEST_DIR/docker-bin/docker" <<STUB
+#!/bin/sh
+if [ -e "$TEST_DIR/docker-ps" ]; then
+    cat "$TEST_DIR/docker-ps"
+fi
+if [ -e "$TEST_DIR/docker-fails" ]; then
+    exit 1
+fi
+STUB
     chmod +x "$TEST_DIR/docker-bin/docker"
     PATH="$TEST_DIR/docker-bin:$PATH" run ${run_flag:+"$run_flag"} "${INSTALL_BASH:-$BASH}" "$INSTALL" "$@"
 }
@@ -435,4 +443,45 @@ seed_legacy() {
     [[ "$output" != *"Removed: $legacy_dir/prompts/plan.md"* ]]
     [[ ! -e "$legacy_dir/templates" ]]
     [[ ! -e "$legacy_dir/config.yaml" ]]
+}
+
+@test "two exited docker containers give an Old sandbox line each and let the migration run" {
+    seed_legacy
+    printf '%s\texited\t%s\n' aaa111 "$TEST_DIR/first" bbb222 "$TEST_DIR/second folder" > "$TEST_DIR/docker-ps"
+    run_install "$TEST_DIR/prefix"
+    [[ "$status" -eq 0 ]]
+    [[ "$(grep -c '^Old sandbox container for ' <<< "$output")" -eq 2 ]]
+    grep -qxF "Old sandbox container for $TEST_DIR/first: run 'ralph sandbox clean' there, or 'docker rm -f aaa111' if the folder is gone." <<< "$output"
+    grep -qxF "Old sandbox container for $TEST_DIR/second folder: run 'ralph sandbox clean' there, or 'docker rm -f bbb222' if the folder is gone." <<< "$output"
+    [[ ! -e "$HOME/.config/ralph" ]]
+}
+
+@test "no docker on PATH gives no Old sandbox line and no listing warning" {
+    local no_docker_path
+    no_docker_path=$(path_hiding docker)
+    PATH="${no_docker_path%:}" run --separate-stderr "$BASH" "$INSTALL" "$TEST_DIR/prefix"
+    [[ "$status" -eq 0 ]]
+    [[ "$output" != *"Old sandbox container for"* ]]
+    [[ "$stderr" != *"could not list sandbox containers"* ]]
+}
+
+@test "a failing docker gives the listing warning, no Old sandbox line and exit 0" {
+    printf 'aaa111\texited\t%s\n' "$TEST_DIR/first" > "$TEST_DIR/docker-ps"
+    touch "$TEST_DIR/docker-fails"
+    run_install --separate-stderr "$TEST_DIR/prefix"
+    [[ "$status" -eq 0 ]]
+    grep -qxF "Warning: could not list sandbox containers" <<< "$stderr"
+    [[ "$output" != *"Old sandbox container for"* ]]
+}
+
+@test "a running docker container keeps every legacy file and prints no Removed line" {
+    seed_legacy
+    cp -R "$HOME/.config/ralph" "$TEST_DIR/legacy-snapshot"
+    printf '%s\t%s\t%s\n' aaa111 exited "$TEST_DIR/first" bbb222 running "$TEST_DIR/second" > "$TEST_DIR/docker-ps"
+    run_install "$TEST_DIR/prefix"
+    [[ "$status" -eq 0 ]]
+    diff -r "$TEST_DIR/legacy-snapshot" "$HOME/.config/ralph"
+    [[ "$output" != *"Removed: "* ]]
+    grep -qxF "An old-layout sandbox is running, so nothing under $HOME/.config/ralph was removed." <<< "$output"
+    grep -qxF "Run install.sh again once that sandbox stops." <<< "$output"
 }
