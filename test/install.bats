@@ -80,6 +80,19 @@ STUB
     chmod +x "$TEST_DIR/bin/mv"
 }
 
+# Helper: put a docker on PATH that lists one running container, and logs each call to
+# $TEST_DIR/docker-calls as one line with every argument in angle brackets.
+create_logging_docker() {
+    mkdir -p "$TEST_DIR/bin"
+    cat > "$TEST_DIR/bin/docker" <<STUB
+#!/bin/sh
+printf '<%s>' "\$@" >> "$TEST_DIR/docker-calls"
+printf '\n' >> "$TEST_DIR/docker-calls"
+printf 'aaa111\trunning\t%s\n' "$TEST_DIR/first"
+STUB
+    chmod +x "$TEST_DIR/bin/docker"
+}
+
 # Helper: write every path a past install.sh wrote under $HOME/.config/ralph, with a shipped
 # config.yaml.
 seed_legacy() {
@@ -657,4 +670,22 @@ Removed: $legacy_dir" ]]
     [[ "$output" != *"Removed: "* ]]
     grep -qxF "An old-layout sandbox is running, so nothing under $HOME/.config/ralph was removed." <<< "$output"
     grep -qxF "Run install.sh again once that sandbox stops." <<< "$output"
+}
+
+@test "the ps call lists every container with the legacy config label and the report fields" {
+    create_logging_docker
+    PATH="$TEST_DIR/bin:$PATH" run "$BASH" "$INSTALL" "$TEST_DIR/prefix"
+    [[ "$status" -eq 0 ]]
+    local filter="<--filter><label=devcontainer.config_file=$HOME/.config/ralph/container/devcontainer.json>"
+    local format='<--format><{{.ID}}\t{{.State}}\t{{.Label "devcontainer.local_folder"}}>'
+    [[ "$(cat "$TEST_DIR/docker-calls")" == "<ps><-a>$filter$format" ]]
+    grep -qxF "An old-layout sandbox is running, so nothing under $HOME/.config/ralph was removed." <<< "$output"
+    grep -qxF "Old sandbox container for $TEST_DIR/first: run 'ralph sandbox clean' there, or 'docker rm -f aaa111' if the folder is gone." <<< "$output"
+}
+
+@test "the ps call is skipped when HOME names a missing directory" {
+    create_logging_docker
+    HOME="$TEST_DIR/missing-home" PATH="$TEST_DIR/bin:$PATH" run "$BASH" "$INSTALL" "$TEST_DIR/prefix"
+    [[ "$status" -eq 0 ]]
+    [[ ! -e "$TEST_DIR/docker-calls" ]]
 }
