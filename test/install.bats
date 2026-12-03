@@ -53,9 +53,9 @@ create_fake_bash() {
     chmod +x "$TEST_DIR/bin/bash"
 }
 
-create_noop_command() {
+create_stub_command() {
     mkdir -p "$TEST_DIR/bin"
-    printf '#!/bin/sh\nexit 0\n' > "$TEST_DIR/bin/$1"
+    printf '#!/bin/sh\nexit %s\n' "${2:-0}" > "$TEST_DIR/bin/$1"
     chmod +x "$TEST_DIR/bin/$1"
 }
 
@@ -334,9 +334,7 @@ seed_legacy() {
 }
 
 @test "a getopt whose -T exits 4 gives no getopt warning" {
-    mkdir -p "$TEST_DIR/bin"
-    printf '#!/bin/sh\nexit 4\n' > "$TEST_DIR/bin/getopt"
-    chmod +x "$TEST_DIR/bin/getopt"
+    create_stub_command getopt 4
     PATH="$TEST_DIR/bin:$PATH" run_install --separate-stderr "$TEST_DIR/prefix"
     [[ "$status" -eq 0 ]]
     [[ "$stderr" != *"ralph needs GNU getopt"* ]]
@@ -425,7 +423,7 @@ seed_legacy() {
 }
 
 @test "a devcontainer CLI on PATH warns nothing about it" {
-    create_noop_command devcontainer
+    create_stub_command devcontainer
     PATH="$TEST_DIR/bin:$PATH" run_install --separate-stderr "$TEST_DIR/prefix"
     [[ "$status" -eq 0 ]]
     [[ "$stderr" != *"$DEVCONTAINER_WARNING"* ]]
@@ -433,7 +431,7 @@ seed_legacy() {
 
 @test "another ralph earlier on PATH than PREFIX/bin warns and names it" {
     local prefix="$TEST_DIR/prefix"
-    create_noop_command ralph
+    create_stub_command ralph
     PATH="$TEST_DIR/bin:$prefix/bin:$PATH" run_install --separate-stderr "$prefix"
     [[ "$status" -eq 0 ]]
     grep -qxF "Warning: the first ralph on PATH is $TEST_DIR/bin/ralph, not $prefix/bin/ralph; delete it if it is an old install." <<< "$stderr"
