@@ -473,11 +473,16 @@ seed_legacy() {
 @test "a bash that reports 3.2 gives the bash warning after both success lines" {
     local prefix="$TEST_DIR/prefix"
     create_fake_bash "GNU bash, version 3.2.57(1)-release"
-    PATH="$TEST_DIR/bin:$PATH" run_install --separate-stderr "$prefix"
+    PATH="$TEST_DIR/bin:$PATH" run_install "$prefix"
     [[ "$status" -eq 0 ]]
     assert_success_lines "$prefix" "$output"
-    grep -qxF "Warning: ralph needs bash 4.4 or later; the first bash on PATH is 3.2." <<< "$stderr"
-    grep -qxF "On macOS: brew install bash, then put Homebrew's bin first on PATH." <<< "$stderr"
+    local warning="Warning: ralph needs bash 4.4 or later; the first bash on PATH is 3.2."
+    grep -qxF "$warning" <<< "$output"
+    grep -qxF "On macOS: brew install bash, then put Homebrew's bin first on PATH." <<< "$output"
+    local shipped_line warning_line
+    shipped_line="$(grep -nxF "Shipped files: $prefix/share/ralph" <<< "$output" | cut -d: -f1)"
+    warning_line="$(grep -nxF "$warning" <<< "$output" | cut -d: -f1)"
+    [[ "$warning_line" -gt "$shipped_line" ]]
 }
 
 @test "the bash warning covers 4.3 and an unreadable version, and not 4.4 or 5.0" {
