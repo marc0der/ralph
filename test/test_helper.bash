@@ -261,6 +261,13 @@ require_yq_or_skip() {
         || skip "yq on PATH is not mikefarah yq v4: $version_line"
 }
 
+# Helper: put a getopt on PATH whose -T exits 0, as BSD getopt does.
+create_bsd_getopt() {
+    mkdir -p "$TEST_DIR/bin"
+    printf '#!/usr/bin/env bash\nexit 0\n' > "$TEST_DIR/bin/getopt"
+    chmod +x "$TEST_DIR/bin/getopt"
+}
+
 # Helper: put a yq on PATH that prints the given version line.
 create_fake_yq() {
     mkdir -p "$TEST_DIR/bin"

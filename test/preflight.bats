@@ -36,13 +36,6 @@ load test_helper
     [[ -z "$output" ]]
 }
 
-# Helper: put a getopt on PATH whose -T exits 0, as BSD getopt does.
-create_bsd_getopt() {
-    mkdir -p "$TEST_DIR/bin"
-    printf '#!/usr/bin/env bash\nexit 0\n' > "$TEST_DIR/bin/getopt"
-    chmod +x "$TEST_DIR/bin/getopt"
-}
-
 @test "a getopt whose -T exits 0 stops build with the getopt error" {
     create_bsd_getopt
     PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --dry-run
