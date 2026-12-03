@@ -31,3 +31,22 @@ case "${1:-}" in
         usage_error "unknown option: $1"
         ;;
 esac
+
+PREFIX="${1:-}"
+if [ -z "$PREFIX" ]; then
+    if [ -z "${HOME:-}" ]; then
+        echo "Error: HOME is unset or empty; pass a PREFIX: ./install.sh PREFIX" >&2
+        exit 1
+    fi
+    PREFIX="$HOME/.local"
+fi
+
+case "$PREFIX" in
+    /*) ;;
+    *) PREFIX="$PWD/$PREFIX" ;;
+esac
+PREFIX="${PREFIX%/}"
+
+if [ -n "${RALPH_BIN_DIR:-}" ] || [ -n "${RALPH_CONFIG_DIR:-}" ]; then
+    echo "Warning: install.sh ignores RALPH_BIN_DIR and RALPH_CONFIG_DIR; PREFIX replaces RALPH_BIN_DIR." >&2
+fi
