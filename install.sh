@@ -81,13 +81,16 @@ refuse_linked_bin() {
 }
 
 warn_off_path() {
-    case ":$PATH:" in
-        *":$PREFIX/bin:"*) ;;
-        *)
-            echo "Warning: $PREFIX/bin is not on PATH; add this line to your shell profile:" >&2
-            echo "export PATH=\"$PREFIX/bin:\$PATH\"" >&2
-            ;;
-    esac
+    local entry rest="$PATH:"
+    while [ -n "$rest" ]; do
+        entry="${rest%%:*}"
+        rest="${rest#*:}"
+        if [ "$entry" -ef "$PREFIX/bin" ]; then
+            return 0
+        fi
+    done
+    echo "Warning: $PREFIX/bin is not on PATH; add this line to your shell profile:" >&2
+    echo "export PATH=\"$PREFIX/bin:\$PATH\"" >&2
 }
 
 warn_old_bash() {

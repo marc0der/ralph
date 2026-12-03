@@ -407,6 +407,13 @@ seed_legacy() {
     [[ "$stderr" != *"export PATH="* ]]
 }
 
+@test "a PATH entry with a trailing slash that names PREFIX/bin gives no export PATH warning" {
+    local prefix="$TEST_DIR/prefix"
+    PATH="$prefix/bin/:$PATH" run_install --separate-stderr "$prefix"
+    [[ "$status" -eq 0 ]]
+    [[ "$stderr" != *"is not on PATH"* ]]
+}
+
 @test "a getopt whose -T exits 0 gives the getopt warning and exit 0" {
     create_bsd_getopt
     PATH="$TEST_DIR/bin:$PATH" run_install --separate-stderr "$TEST_DIR/prefix"
