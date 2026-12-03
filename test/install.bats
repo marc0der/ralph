@@ -391,3 +391,48 @@ seed_legacy() {
     [[ ! -e "$legacy_dir/prompts/plan.md" ]]
     grep -qxF "Kept: $legacy_dir/prompts/mine.md" <<< "$output"
 }
+
+@test "migration without HOME/.config/ralph prints no Removed line" {
+    run_install "$TEST_DIR/prefix"
+    [[ "$status" -eq 0 ]]
+    [[ "$output" != *"Removed: "* ]]
+    [[ ! -e "$HOME/.config/ralph" ]]
+}
+
+@test "migration with HOME naming a missing directory still installs" {
+    HOME="$TEST_DIR/missing-home" run_install "$TEST_DIR/prefix"
+    [[ "$status" -eq 0 ]]
+    [[ -x "$TEST_DIR/prefix/bin/ralph" ]]
+    diff -r "$CHECKOUT/share/ralph" "$TEST_DIR/prefix/share/ralph"
+    [[ "$output" != *"Removed: "* ]]
+    [[ ! -e "$TEST_DIR/missing-home" ]]
+}
+
+@test "migration leaves HOME/.config/ralph unchanged on a --bogus run" {
+    seed_legacy
+    cp -R "$HOME/.config/ralph" "$TEST_DIR/legacy-snapshot"
+    run_install --bogus
+    [[ "$status" -eq 1 ]]
+    diff -r "$TEST_DIR/legacy-snapshot" "$HOME/.config/ralph"
+}
+
+@test "migration leaves HOME/.config/ralph unchanged on a --help run" {
+    seed_legacy
+    cp -R "$HOME/.config/ralph" "$TEST_DIR/legacy-snapshot"
+    run_install --help
+    [[ "$status" -eq 0 ]]
+    diff -r "$TEST_DIR/legacy-snapshot" "$HOME/.config/ralph"
+}
+
+@test "migration warns about a prompt it cannot remove, removes the rest and exits 0" {
+    [[ "$(id -u)" -ne 0 ]] || skip "root removes files from a read-only directory"
+    local legacy_dir="$HOME/.config/ralph"
+    seed_legacy
+    chmod a-w "$legacy_dir/prompts"
+    run_install --separate-stderr "$TEST_DIR/prefix"
+    [[ "$status" -eq 0 ]]
+    grep -qxF "Warning: could not remove $legacy_dir/prompts/plan.md" <<< "$stderr"
+    [[ "$output" != *"Removed: $legacy_dir/prompts/plan.md"* ]]
+    [[ ! -e "$legacy_dir/templates" ]]
+    [[ ! -e "$legacy_dir/config.yaml" ]]
+}
