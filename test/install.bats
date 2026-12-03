@@ -61,6 +61,7 @@ create_stub_command() {
 
 # Helper: put an mv on PATH that fails a rename onto $1/bin/ralph and runs the real mv otherwise.
 # While $TEST_DIR/mv-fails-old exists, it also fails a rename of a path that ends in /old.
+# While $TEST_DIR/mv-fails-share exists, it also fails a rename of a path that ends in /new.
 create_failing_mv() {
     local script_target="$1/bin/ralph"
     mkdir -p "$TEST_DIR/bin"
@@ -73,6 +74,11 @@ fi
 if [ -e "$TEST_DIR/mv-fails-old" ]; then
     case "\$1" in
         */old) exit 1 ;;
+    esac
+fi
+if [ -e "$TEST_DIR/mv-fails-share" ]; then
+    case "\$1" in
+        */new) exit 1 ;;
     esac
 fi
 exec "$(command -v mv)" "\$@"
@@ -285,6 +291,33 @@ seed_legacy() {
     local kept=("$prefix"/share/.ralph.*/old)
     grep -qxF "Error: could not restore $prefix/share/ralph; the previous files are in ${kept[0]}" <<< "$stderr"
     [[ "$(cat "${kept[0]}/marker")" == "previous" ]]
+}
+
+@test "an install failure keeps every legacy file under HOME/.config/ralph" {
+    [[ "$(id -u)" -ne 0 ]] || skip "root writes into a read-only directory"
+    local prefix="$TEST_DIR/prefix"
+    run_install "$prefix"
+    [[ "$status" -eq 0 ]]
+    seed_legacy
+    cp -R "$HOME/.config/ralph" "$TEST_DIR/legacy-snapshot"
+    chmod a-w "$prefix/share"
+    run_install --separate-stderr "$prefix"
+    [[ "$status" -eq 1 ]]
+    diff -r "$TEST_DIR/legacy-snapshot" "$HOME/.config/ralph"
+}
+
+@test "a share rename failure keeps the previous install unchanged" {
+    local prefix="$TEST_DIR/prefix"
+    run_install "$prefix"
+    [[ "$status" -eq 0 ]]
+    echo "previous" > "$prefix/share/ralph/marker"
+    cp -R "$prefix" "$TEST_DIR/snapshot"
+    create_failing_mv "$prefix"
+    touch "$TEST_DIR/mv-fails-share"
+    PATH="$TEST_DIR/bin:$PATH" run_install --separate-stderr "$prefix"
+    [[ "$status" -eq 1 ]]
+    grep -qxF "Error: could not write $prefix/share/ralph" <<< "$stderr"
+    diff -r "$TEST_DIR/snapshot" "$prefix"
 }
 
 @test "undo of a failed script rename in a fresh PREFIX leaves no share/ralph" {
