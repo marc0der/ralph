@@ -5,12 +5,8 @@ load test_helper
 # The preflight checks of specs/031-install-layout.md §3.5.
 
 @test "bash older than 4.4 stops ralph with the bash error" {
-    [[ -x /bin/bash ]] || skip "/bin/bash is missing"
-    local major minor version
-    read -r major minor <<< "$(/bin/bash -c 'echo "${BASH_VERSINFO[0]} ${BASH_VERSINFO[1]}"')"
-    if [[ "$major" -gt 4 ]] || { [[ "$major" -eq 4 ]] && [[ "$minor" -ge 4 ]]; }; then
-        skip "/bin/bash is $major.$minor, which is 4.4 or later"
-    fi
+    require_old_bin_bash_or_skip
+    local version
     version="$(/bin/bash -c 'echo "$BASH_VERSION"')"
 
     run /bin/bash "$RALPH" version

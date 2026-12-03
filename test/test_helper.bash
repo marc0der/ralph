@@ -261,6 +261,16 @@ require_yq_or_skip() {
         || skip "yq on PATH is not mikefarah yq v4: $version_line"
 }
 
+require_old_bin_bash_or_skip() {
+    [[ -x /bin/bash ]] || skip "/bin/bash is missing"
+    local major minor
+    read -r major minor <<< "$(/bin/bash -c 'echo "${BASH_VERSINFO[0]} ${BASH_VERSINFO[1]}"')"
+    BIN_BASH_RELEASE="$major.$minor"
+    if [[ "$major" -gt 4 ]] || { [[ "$major" -eq 4 ]] && [[ "$minor" -ge 4 ]]; }; then
+        skip "/bin/bash is $BIN_BASH_RELEASE, which is 4.4 or later"
+    fi
+}
+
 # Helper: put a getopt on PATH whose -T exits 0, as BSD getopt does.
 create_bsd_getopt() {
     mkdir -p "$TEST_DIR/bin"

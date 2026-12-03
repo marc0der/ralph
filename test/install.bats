@@ -421,19 +421,14 @@ seed_legacy() {
 }
 
 @test "/bin/bash older than 4.4 installs, and first on PATH gets the bash warning" {
-    [[ -x /bin/bash ]] || skip "/bin/bash is missing"
-    local major minor
-    read -r major minor <<< "$(/bin/bash -c 'echo "${BASH_VERSINFO[0]} ${BASH_VERSINFO[1]}"')"
-    if [[ "$major" -gt 4 ]] || { [[ "$major" -eq 4 ]] && [[ "$minor" -ge 4 ]]; }; then
-        skip "/bin/bash is $major.$minor, which is 4.4 or later"
-    fi
+    require_old_bin_bash_or_skip
     local prefix="$TEST_DIR/prefix"
     INSTALL_BASH=/bin/bash run_install "$prefix"
     [[ "$status" -eq 0 ]]
     PATH="/bin:$PATH" INSTALL_BASH=/bin/bash run_install --separate-stderr "$prefix"
     [[ "$status" -eq 0 ]]
     assert_success_lines "$prefix" "$output"
-    grep -qxF "Warning: ralph needs bash 4.4 or later; the first bash on PATH is $major.$minor." <<< "$stderr"
+    grep -qxF "Warning: ralph needs bash 4.4 or later; the first bash on PATH is $BIN_BASH_RELEASE." <<< "$stderr"
 }
 
 @test "a missing yq warns that ralph needs it only with a ralph.yaml" {
