@@ -59,6 +59,27 @@ create_noop_command() {
     chmod +x "$TEST_DIR/bin/$1"
 }
 
+# Helper: put an mv on PATH that fails a rename onto $1/bin/ralph and runs the real mv otherwise.
+# While $TEST_DIR/mv-fails-old exists, it also fails a rename of a path that ends in /old.
+create_failing_mv() {
+    local script_target="$1/bin/ralph"
+    mkdir -p "$TEST_DIR/bin"
+    cat > "$TEST_DIR/bin/mv" <<STUB
+#!/bin/sh
+for last; do :; done
+if [ "\$last" = "$script_target" ]; then
+    exit 1
+fi
+if [ -e "$TEST_DIR/mv-fails-old" ]; then
+    case "\$1" in
+        */old) exit 1 ;;
+    esac
+fi
+exec "$(command -v mv)" "\$@"
+STUB
+    chmod +x "$TEST_DIR/bin/mv"
+}
+
 # Helper: write every path a past install.sh wrote under $HOME/.config/ralph, with a shipped
 # config.yaml.
 seed_legacy() {
@@ -224,6 +245,33 @@ seed_legacy() {
     [[ "$status" -eq 0 ]]
     run "$prefix/bin/ralph" init --prompts
     [[ "$status" -eq 0 ]]
+}
+
+@test "restore after a failed script rename leaves the previous install unchanged" {
+    local prefix="$TEST_DIR/prefix"
+    run_install "$prefix"
+    [[ "$status" -eq 0 ]]
+    echo "previous" > "$prefix/share/ralph/marker"
+    cp -R "$prefix" "$TEST_DIR/snapshot"
+    create_failing_mv "$prefix"
+    PATH="$TEST_DIR/bin:$PATH" run_install --separate-stderr "$prefix"
+    [[ "$status" -eq 1 ]]
+    grep -qxF "Error: could not write $prefix/bin/ralph" <<< "$stderr"
+    diff -r "$TEST_DIR/snapshot" "$prefix"
+}
+
+@test "a failed restore keeps the previous share in staging and says where" {
+    local prefix="$TEST_DIR/prefix"
+    run_install "$prefix"
+    [[ "$status" -eq 0 ]]
+    echo "previous" > "$prefix/share/ralph/marker"
+    create_failing_mv "$prefix"
+    touch "$TEST_DIR/mv-fails-old"
+    PATH="$TEST_DIR/bin:$PATH" run_install --separate-stderr "$prefix"
+    [[ "$status" -eq 1 ]]
+    local kept=("$prefix"/share/.ralph.*/old)
+    grep -qxF "Error: could not restore $prefix/share/ralph; the previous files are in ${kept[0]}" <<< "$stderr"
+    [[ "$(cat "${kept[0]}/marker")" == "previous" ]]
 }
 
 @test "copy edge case of a directory at bin/ralph exits 1 and creates no share" {
