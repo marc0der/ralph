@@ -599,6 +599,20 @@ seed_legacy() {
     grep -qxF "Kept: $legacy_dir/prompts/mine.md" <<< "$output"
 }
 
+@test "a past install with a linked empty prompts directory loses the link and keeps the target" {
+    local legacy_dir="$HOME/.config/ralph" linked="$TEST_DIR/my-prompts"
+    mkdir -p "$legacy_dir" "$linked"
+    echo "shipped" > "$linked/plan.md"
+    ln -s "$linked" "$legacy_dir/prompts"
+    run_install "$TEST_DIR/prefix"
+    [[ "$status" -eq 0 ]]
+    grep -qxF "Removed: $legacy_dir/prompts" <<< "$output"
+    [[ "$output" != *"could not remove"* ]]
+    [[ ! -L "$legacy_dir/prompts" ]]
+    [[ -d "$linked" ]]
+    [[ ! -e "$legacy_dir" ]]
+}
+
 @test "a partial tree with only prompts/plan.md gets Removed lines for its three paths alone" {
     local legacy_dir="$HOME/.config/ralph"
     mkdir -p "$legacy_dir/prompts"

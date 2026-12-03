@@ -146,7 +146,11 @@ report_removal() {
 
 remove_if_empty() {
     if [ -d "$1" ] && [ -z "$(ls -A "$1")" ]; then
-        report_removal "$1" rmdir
+        if [ -L "$1" ]; then
+            report_removal "$1" rm
+        else
+            report_removal "$1" rmdir
+        fi
     fi
 }
 
