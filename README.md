@@ -29,7 +29,37 @@ ralph build
 
 Or let it run the whole thing for you: `ralph auto -g specs/my-feature.md`.
 
-You'll need Docker (rootful) and the devcontainer CLI (`npm install -g @devcontainers/cli`) for the sandbox, plus the CLI of whichever agent you use. Ralph reads its config file with [mikefarah `yq` v4](https://github.com/mikefarah/yq), so install that on the host too; the sandbox already has it.
+`./install.sh` installs under `~/.local`, or under a `PREFIX` argument: `./install.sh PREFIX`. When the prefix's `bin/` is off your `PATH`, it prints an `export PATH=` line to add to your shell profile. Ralph finds its prompts, templates and container files from the path of the script, so keep the prefix's `bin/` and `share/` side by side, or point `RALPH_SHARE_DIR` at the shipped files.
+
+You'll need Docker (rootful) and the devcontainer CLI (`npm install -g @devcontainers/cli`) for the sandbox, plus the CLI of whichever agent you use. Ralph needs [mikefarah `yq` v4](https://github.com/mikefarah/yq) only when your project has a `./ralph.yaml`, so install that on the host if it does; the sandbox already has it.
+
+## Upgrading
+
+```bash
+git pull && ./install.sh
+```
+
+Run this in your Ralph checkout, and pass your `PREFIX` again if you installed under one. Upgrade while no Ralph run is active in any sandbox, because every sandbox shares one copy of the script, and the first `ralph sandbox` start after an upgrade rewrites it.
+
+Earlier versions kept their files in `~/.config/ralph/`. Ralph no longer reads that directory or `RALPH_CONFIG_DIR`, and it warns while the variable is set or the directory holds `prompts/`, `container/` or `config.yaml`. `install.sh` removes these paths from `~/.config/ralph/`:
+
+- `prompts/plan.md`, `prompts/build.md`, `prompts/review.md` and `prompts/retro.md`
+- `templates/PROGRESS.md` and `templates/IMPLEMENTATION_PLAN.md`
+- `container/Dockerfile` and `container/devcontainer.json`
+- `skills/commit/SKILL.md`
+- `config.yaml`, if you never changed it
+- `prompts/`, `templates/`, `container/`, `skills/commit/`, `skills/` and `~/.config/ralph/` itself, each only when left empty
+
+It keeps an edited `config.yaml` and every other file, and prints `Kept:` for the edited `config.yaml` and for each other file in those subdirectories. Copy the settings you want from a kept `config.yaml` to `./ralph.yaml` in each workspace that has none, then delete it. A workspace with its own `./ralph.yaml` never read the central copy. While an old sandbox is running, `install.sh` removes nothing there, so stop that sandbox and run `./install.sh` again.
+
+`install.sh` never removes a container. Run `ralph sandbox clean` in each workspace that an `Old sandbox container for` line names.
+
+`install.sh` does not migrate an install made with `RALPH_CONFIG_DIR`. List its sandbox containers, with `<dir>` as the value of that variable, then remove each one:
+
+```bash
+docker ps -a --filter label=devcontainer.config_file=<dir>/container/devcontainer.json
+docker rm -f <container id>
+```
 
 ## How it works
 
@@ -152,7 +182,7 @@ Outside a container, ralph warns you and asks `Continue anyway? [y/N]` before it
 
 **The prompts.** `ralph init --prompts` copies the prompts into your project as `PROMPT_plan.md`, `PROMPT_build.md`, `PROMPT_review.md` and `PROMPT_retro.md`, where they override the installed ones. A local copy doesn't update when ralph does, so refresh it after an upgrade.
 
-**The config file.** A YAML file sets the backend, model, effort, iteration count and loop tuning for each phase. Ralph reads `./ralph.yaml` when it exists and ignores the central copy, otherwise `~/.config/ralph/config.yaml`, which `install.sh` writes on every install, otherwise nothing, and then it uses the built-in defaults. The winning file is read whole: a key it leaves out takes the built-in default, never the central copy's value. A CLI flag beats the file. `ralph init --config` copies the central copy into your project as `ralph.yaml`, which `ralph init` gitignores.
+**The config file.** A YAML file sets the backend, model, effort, iteration count and loop tuning for each phase. Ralph reads `./ralph.yaml` when it exists, otherwise nothing, and then it uses the built-in defaults. No other config file is read. The file is read whole: a key it leaves out takes the built-in default. A CLI flag beats the file. `ralph init --config` copies the shipped `config.yaml` template into your project as `ralph.yaml`, which `ralph init` gitignores.
 
 The file holds up to six sections: `defaults`, `plan`, `build`, `fix`, `review` and `retro`. Each phase section inherits from `defaults` key by key, but when it sets a different `backend` it inherits no `model`, `effort` or `extra_args`. `fix` configures `ralph fix`, the build that `auto` runs as phase 6, before `retro`, and does not inherit from `build`. Ralph validates the whole file before every run, so a typo in one section fails every phase.
 
@@ -201,7 +231,7 @@ With the `claude` backend, a phase that gets no `model` or `effort` from a flag 
 | `auto`              | Run the whole lifecycle unattended: archive, init, plan, build, review, fix, retro. Requires `-g`; refuses to run outside a container |
 | `sandbox`           | Enter this project's devcontainer. `--rebuild` rebuilds the image |
 | `sandbox clean`     | Remove this project's devcontainer |
-| `init`              | Create `IMPLEMENTATION_PLAN.md`, `PROGRESS.md` and `specs/`. `--prompts` also copies the prompts, `--config` copies the config file to `ralph.yaml` |
+| `init`              | Create `IMPLEMENTATION_PLAN.md`, `PROGRESS.md` and `specs/`. `--prompts` also copies the prompts, `--config` copies the shipped config template to `ralph.yaml` |
 | `archive`           | Move the plan and progress log to `.ralph/<timestamp>/` |
 | `clean`             | Delete the plan and progress log |
 | `metrics`           | Summarise the latest run under `.ralph/logs/`, or a given run, phase folder or `metrics.jsonl` |
@@ -238,19 +268,17 @@ With the `claude` backend, a phase that gets no `model` or `effort` from a flag 
 | `CLAUDE.md`, `AGENTS.md` | Your project's rules for the agent. You own these |
 | `PROMPT_*.md`            | Optional project-local prompts |
 | `ralph.yaml`             | Optional project-local config file. Gitignored by `ralph init` |
-| `config.yaml`            | The central config file under `~/.config/ralph/`, written by `install.sh` |
 | `.ralph/`                | Archives, run logs in `logs/`, `auto` state, and `learnings.md` with its undo file `learnings.prev.md`. Gitignored by `ralph init` |
 
 ### Environment
 
-| Variable           | Default           | Description |
-|--------------------|-------------------|-------------|
-| `RALPH_BIN_DIR`    | `~/.local/bin`    | Where `install.sh` puts the CLI |
-| `RALPH_CONFIG_DIR` | `~/.config/ralph` | Where prompts, templates, `config.yaml` and container config live |
+| Variable          | Default                          | Description |
+|-------------------|----------------------------------|-------------|
+| `RALPH_SHARE_DIR` | `../share/ralph` from the script | Where `prompts/`, `templates/` and `container/` live. A value that is not empty beats the lookup. Ralph only reads it |
 
 ## Troubleshooting
 
-**`ralph: command not found` after installing.** Add `~/.local/bin` to your `PATH`.
+**`ralph: command not found` after installing.** Add the `export PATH=` line that `./install.sh` printed to your shell profile.
 
 **Ralph can't find the agent's CLI.** Install the one you're using: [Claude Code](https://docs.anthropic.com/en/docs/claude-code), `npm install -g @openai/codex`, `npm install -g @github/copilot` or `npm install -g @earendil-works/pi-coding-agent`.
 
@@ -267,6 +295,7 @@ With the `claude` backend, a phase that gets no `model` or `effort` from a flag 
 ```bash
 nix-shell                      # provides bats and shellcheck
 bats test/
-shellcheck ralph install.sh
+shellcheck bin/ralph
+shellcheck install.sh
 shellcheck test/*.bats test/test_helper.bash
 ```

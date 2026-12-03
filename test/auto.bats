@@ -20,7 +20,7 @@ run_auto() {
 # state file naming the phase to resume at.
 seed_resume_state() {
     local phase="$1"
-    cp "$RALPH_CONFIG_DIR/templates/IMPLEMENTATION_PLAN.md" IMPLEMENTATION_PLAN.md
+    cp "$RALPH_SHARE_DIR/templates/IMPLEMENTATION_PLAN.md" IMPLEMENTATION_PLAN.md
     echo "# progress" > PROGRESS.md
     mkdir -p .ralph
     printf 'phase=%s\nphase_name=x\nchild_exit=1\nfailed_at=x\n' "$phase" > .ralph/auto-state
@@ -280,11 +280,10 @@ seed_resume_state() {
 
 @test "phase 2 fails the lifecycle when the plan template is missing, naming file and templates dir" {
     create_committing_backend
-    rm -f "$RALPH_CONFIG_DIR/templates/IMPLEMENTATION_PLAN.md"
+    rm -f "$RALPH_SHARE_DIR/templates/IMPLEMENTATION_PLAN.md"
     run_auto --skip-push --no-metrics
     [[ "$status" -eq 1 ]]
-    [[ "$output" == *"IMPLEMENTATION_PLAN.md"* ]]
-    [[ "$output" == *"templates"* ]]
+    [[ "$output" == *"Error: ralph cannot find $RALPH_SHARE_DIR/templates/IMPLEMENTATION_PLAN.md; set RALPH_SHARE_DIR"* ]]
 }
 
 # --- State file write and removal -------------------------------------------
@@ -561,14 +560,6 @@ seed_resume_state() {
     [[ "$output" != *"Lifecycle summary"* ]]
     [[ ! -f IMPLEMENTATION_PLAN.md ]]
     [[ ! -f .ralph/auto-state ]]
-}
-
-@test "auto fails on an invalid central config.yaml" {
-    require_yq_or_skip
-    printf 'defaults:\n  skip_push: true\n' > "$RALPH_CONFIG_DIR/config.yaml"
-    DEVCONTAINER=true run "$RALPH" auto --dry-run -g g
-    [[ "$status" -eq 1 ]]
-    [[ "$output" == *"defaults.skip_push is not allowed in defaults"* ]]
 }
 
 @test "auto needs mikefarah yq when a config file exists" {
@@ -927,7 +918,7 @@ MOCK
 
 @test "auto.json records init as ran when its plan template is missing" {
     create_committing_backend
-    rm -f "$RALPH_CONFIG_DIR/templates/IMPLEMENTATION_PLAN.md"
+    rm -f "$RALPH_SHARE_DIR/templates/IMPLEMENTATION_PLAN.md"
     run_auto --skip-push
     [[ "$status" -eq 1 ]]
 

@@ -6,7 +6,7 @@ load test_helper
 # We need to prevent ralph from executing its main dispatch
 resolve() {
     (
-        export RALPH_CONFIG_DIR
+        export RALPH_SHARE_DIR
         # Source only the functions by stopping before main dispatch
         eval "$(sed '/^# Main dispatch/,$d' "$RALPH")"
         resolve_prompt "$1"
@@ -27,10 +27,20 @@ resolve() {
 }
 
 @test "resolve_prompt errors when no prompt found" {
-    rm -rf "$RALPH_CONFIG_DIR/prompts"
+    rm -rf "$RALPH_SHARE_DIR/prompts"
     run resolve plan
-    [[ "$status" -ne 0 ]]
-    [[ "$output" == *"no prompt found for mode 'plan'"* ]]
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"Error: ralph cannot find $RALPH_SHARE_DIR/prompts/plan.md; set RALPH_SHARE_DIR"* ]]
+    [[ "$output" != *"install.sh"* ]]
+}
+
+@test "plan over a missing prompts directory prints the share error to stderr" {
+    "$RALPH" init
+    rm -rf "$RALPH_SHARE_DIR/prompts"
+    run --separate-stderr "$RALPH" plan --dry-run -n 1 -g goal
+    [[ "$status" -eq 1 ]]
+    # shellcheck disable=SC2154  # set by bats `run --separate-stderr`, not by this script
+    [[ "$stderr" == *"Error: ralph cannot find $RALPH_SHARE_DIR/prompts/plan.md"* ]]
 }
 
 @test "resolve_prompt works for build mode" {
@@ -60,8 +70,8 @@ resolve() {
 }
 
 @test "resolve_prompt errors when no review prompt found" {
-    rm -rf "$RALPH_CONFIG_DIR/prompts"
+    rm -rf "$RALPH_SHARE_DIR/prompts"
     run resolve review
-    [[ "$status" -ne 0 ]]
-    [[ "$output" == *"no prompt found for mode 'review'"* ]]
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"Error: ralph cannot find $RALPH_SHARE_DIR/prompts/review.md; set RALPH_SHARE_DIR"* ]]
 }

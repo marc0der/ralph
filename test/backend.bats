@@ -130,7 +130,7 @@ load test_helper
 # one argument per line, for backend $1, effort $2 and extra args $3...
 backend_cmd() {
     (
-        export RALPH_CONFIG_DIR
+        export RALPH_SHARE_DIR
         eval "$(sed '/^# Main dispatch/,$d' "$RALPH")"
         local name="$1" effort="$2"
         shift 2
@@ -144,7 +144,7 @@ backend_cmd() {
 
 backend_levels() {
     (
-        export RALPH_CONFIG_DIR
+        export RALPH_SHARE_DIR
         eval "$(sed '/^# Main dispatch/,$d' "$RALPH")"
         local b
         for b in claude codex copilot pi; do
@@ -157,7 +157,7 @@ backend_levels() {
 # Prints the phase default of section $2 for backend $1, after claude has set its own.
 backend_phase_defaults() {
     (
-        export RALPH_CONFIG_DIR
+        export RALPH_SHARE_DIR
         eval "$(sed '/^# Main dispatch/,$d' "$RALPH")"
         backend_claude
         "backend_${1}"

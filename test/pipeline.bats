@@ -1985,7 +1985,7 @@ HOOK
 
 @test "build prompt forbids the agent push" {
     local prompt
-    prompt="$(<"$BATS_TEST_DIRNAME/../prompts/build.md")"
+    prompt="$(<"$BATS_TEST_DIRNAME/../share/ralph/prompts/build.md")"
     [[ "$prompt" == *"Never run \`git push\`"* ]]
     [[ "$prompt" != *'git -C <toplevel> push'* ]]
 }

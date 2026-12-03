@@ -26,7 +26,9 @@
     "source=${localEnv:HOME}/.claude,target=/home/node/.claude,type=bind",
     "source=${localEnv:HOME}/.claude/settings.json,target=/home/node/.claude/settings.json,type=bind,readonly",
     "source=${localEnv:HOME}/.gitconfig,target=/home/node/.gitconfig.host,type=bind,readonly",
-    "source=/var/run/docker.sock,target=/var/run/docker.sock,type=bind"
+    "source=/var/run/docker.sock,target=/var/run/docker.sock,type=bind",
+    "source=${localEnv:RALPH_MOUNT_BIN},target=/usr/local/bin/ralph,type=bind,readonly",
+    "source=${localEnv:RALPH_MOUNT_SHARE},target=/usr/local/share/ralph,type=bind,readonly"
   ],
   "customizations": {
     "vscode": {

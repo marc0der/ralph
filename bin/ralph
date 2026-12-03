@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Bash 3.2 syntax only (specs/031-install-layout.md §3.5): macOS /bin/bash must reach this error.
+if [ "${BASH_VERSINFO[0]}" -lt 4 ] || { [ "${BASH_VERSINFO[0]}" -eq 4 ] && [ "${BASH_VERSINFO[1]}" -lt 4 ]; }; then
+    printf 'Error: ralph needs bash 4.4 or later; this is bash %s.\n' "$BASH_VERSION" >&2
+    printf "On macOS: brew install bash, then put Homebrew's bin first on PATH.\n" >&2
+    exit 1
+fi
+unset CDPATH
 # Keeps bash from rewriting COLUMNS: card width reads the caller's value only.
 shopt -u checkwinsize
 
 VERSION="0.1.0"
-CONFIG_DIR="${RALPH_CONFIG_DIR:-$HOME/.config/ralph}"
 LOCAL_CONFIG_FILE="ralph.yaml"
 CONFIG_JSON=""
 
@@ -26,6 +32,16 @@ while [[ -L $RALPH_SELF ]]; do
     [[ $RALPH_SELF != /* ]] && RALPH_SELF="$_ralph_dir/$RALPH_SELF"
 done
 RALPH_SELF="$(cd -P "$(dirname "$RALPH_SELF")" && pwd)/$(basename "$RALPH_SELF")"
+
+# Directory of the shipped prompts, templates and container files
+# (specs/031-install-layout.md §3.2). Unchecked here, so `version` and `--help`
+# work without it.
+if [[ -n "${RALPH_SHARE_DIR:-}" ]]; then
+    SHARE_DIR="$RALPH_SHARE_DIR"
+else
+    SHARE_DIR="${RALPH_SELF%/*}/../share/ralph"
+fi
+SHARE_DIR_HINT="set RALPH_SHARE_DIR to the directory that holds prompts/, templates/ and container/."
 
 # `auto` lifecycle state (specs/012-auto-lifecycle.md §5, §2).
 AUTO_STATE_FILE="$ARCHIVE_DIR/auto-state"
@@ -323,7 +339,7 @@ Sandbox options:
 
 Init options:
   -p, --prompts      Also copy prompt templates for local customisation
-      --config       Also copy the central config.yaml to ./ralph.yaml
+      --config       Also copy the shipped config.yaml template to ./ralph.yaml
 
 Auto options:
       --resume         Re-enter the lifecycle at the phase in .ralph/auto-state;
@@ -453,6 +469,16 @@ cmd_archive() {
     done
 }
 
+# specs/031-install-layout.md §3.2. $1 is the shipped path that is missing.
+print_missing_share_file() {
+    echo "Error: ralph cannot find $1; $SHARE_DIR_HINT" >&2
+}
+
+fail_missing_share_file() {
+    print_missing_share_file "$1"
+    exit 1
+}
+
 cmd_init() {
     local with_prompts=false
     local with_config=false
@@ -465,18 +491,18 @@ cmd_init() {
         esac
     done
 
-    local templates_dir="$CONFIG_DIR/templates"
+    local templates_dir="$SHARE_DIR/templates"
 
     if [[ -f "$templates_dir/PROGRESS.md" ]]; then
         scaffold "PROGRESS.md" "$templates_dir/PROGRESS.md"
     else
-        echo "Warning: PROGRESS.md template not found at $templates_dir"
+        echo "Warning: PROGRESS.md template not found at $templates_dir; $SHARE_DIR_HINT"
     fi
 
     if [[ -f "$templates_dir/IMPLEMENTATION_PLAN.md" ]]; then
         scaffold "IMPLEMENTATION_PLAN.md" "$templates_dir/IMPLEMENTATION_PLAN.md"
     else
-        echo "Warning: IMPLEMENTATION_PLAN.md template not found at $templates_dir"
+        echo "Warning: IMPLEMENTATION_PLAN.md template not found at $templates_dir; $SHARE_DIR_HINT"
     fi
 
     if [[ -d "specs" ]]; then
@@ -501,25 +527,17 @@ cmd_init() {
     done
 
     if $with_prompts; then
-        local prompts_dir="$CONFIG_DIR/prompts"
-        if [[ ! -d "$prompts_dir" ]]; then
-            echo "Error: ralph prompts not found at $prompts_dir"
-            echo "Run the installer first: ./install.sh"
-            exit 1
-        fi
+        local prompts_dir="$SHARE_DIR/prompts"
+        [[ -d "$prompts_dir" ]] || fail_missing_share_file "$prompts_dir"
         for file in plan.md build.md review.md retro.md; do
             scaffold "PROMPT_${file}" "$prompts_dir/$file"
         done
     fi
 
     if $with_config; then
-        local central_config="$CONFIG_DIR/config.yaml"
-        if [[ ! -f "$central_config" ]]; then
-            echo "Error: ralph config not found at $central_config"
-            echo "Run the installer first: ./install.sh"
-            exit 1
-        fi
-        scaffold "ralph.yaml" "$central_config"
+        local config_template="$SHARE_DIR/templates/config.yaml"
+        [[ -f "$config_template" ]] || fail_missing_share_file "$config_template"
+        scaffold "ralph.yaml" "$config_template"
     fi
 }
 
@@ -529,7 +547,11 @@ scaffold() {
     if [[ -f "$target" ]]; then
         echo "Skipped: $target already exists"
     else
-        cp "$source" "$target"
+        [[ -f "$source" ]] || fail_missing_share_file "$source"
+        if ! cat "$source" > "$target"; then
+            rm -f "$target"
+            exit 1
+        fi
         echo "Created: $target"
     fi
 }
@@ -570,20 +592,22 @@ cmd_sandbox() {
         exit 1
     fi
 
-    local config="$CONFIG_DIR/container/devcontainer.json"
-    if [[ ! -f "$config" ]]; then
-        echo "Error: devcontainer config not found at $config" >&2
-        echo "Run the installer first: ./install.sh" >&2
-        exit 1
-    fi
+    local config="$SHARE_DIR/container/devcontainer.json"
+    [[ -f "$config" ]] || fail_missing_share_file "$config"
 
     mkdir -p "$HOME/.claude" "$HOME/.codex" "$HOME/.copilot" "$HOME/.pi/agent"
 
+    local sandbox_cache="$HOME/.cache/ralph/sandbox"
+    mkdir -p "$sandbox_cache/bin"
+    refresh_file "$RALPH_SELF" "$sandbox_cache/bin/ralph"
+    chmod 755 "$sandbox_cache/bin/ralph"
+    local share_source
+    share_source="$(cd "$SHARE_DIR" && pwd)"
+    refresh_tree "$share_source" "$sandbox_cache/share/ralph"
+    export RALPH_MOUNT_BIN="$sandbox_cache/bin/ralph"
+    export RALPH_MOUNT_SHARE="$sandbox_cache/share/ralph"
+
     local mounts=()
-    local ralph_bin
-    ralph_bin="$(command -v ralph)"
-    mounts+=("type=bind,source=$ralph_bin,target=/usr/local/bin/ralph")
-    mounts+=("type=bind,source=$CONFIG_DIR,target=/home/node/.config/ralph")
 
     if [[ -d "$HOME/.ssh" ]]; then
         mounts+=("type=bind,source=$HOME/.ssh,target=/home/node/.ssh")
@@ -688,9 +712,13 @@ cmd_sandbox() {
         mount_flags+=("--mount" "$mount")
     done
 
+    local id_label
+    id_label="$(sandbox_id_label)"
+
     local up_args=(
         "--workspace-folder" "$PWD"
         "--config" "$config"
+        "--id-label" "$id_label"
         "${mount_flags[@]}"
         ${ssh_env[@]+"${ssh_env[@]}"}
     )
@@ -704,8 +732,34 @@ cmd_sandbox() {
     devcontainer exec \
         --workspace-folder "$PWD" \
         --config "$config" \
+        --id-label "$id_label" \
         ${ssh_env[@]+"${ssh_env[@]}"} \
         zsh
+}
+
+sandbox_id_label() {
+    printf 'ralph.workspace=%s\n' "$PWD"
+}
+
+# Writes in place and only on a difference, because a bind mount holds the inode (specs/031 §3.7).
+refresh_file() {
+    local source="$1" target="$2"
+    cmp -s "$source" "$target" || cat "$source" > "$target"
+}
+
+refresh_tree() {
+    local source_dir="$1" target_dir="$2" file dir
+    mkdir -p "$target_dir"
+    (cd "$target_dir" && find . -type f -print0) | while IFS= read -r -d '' file; do
+        [[ -f "$source_dir/$file" ]] || rm -f "$target_dir/$file"
+    done
+    (cd "$target_dir" && find . -depth -type d -print0) | while IFS= read -r -d '' dir; do
+        [[ -d "$source_dir/$dir" ]] || rmdir "$target_dir/$dir"
+    done
+    (cd "$source_dir" && find -L . -type f -print0) | while IFS= read -r -d '' file; do
+        mkdir -p "$target_dir/${file%/*}"
+        refresh_file "$source_dir/$file" "$target_dir/$file"
+    done
 }
 
 sandbox_clean() {
@@ -714,15 +768,21 @@ sandbox_clean() {
         exit 1
     fi
 
-    local container_id
-    container_id=$(docker ps -a --filter "label=devcontainer.local_folder=$PWD" --format '{{.ID}}')
+    local labelled old_layout container_list
+    labelled=$(docker ps -a --filter "label=$(sandbox_id_label)" --format '{{.ID}}')
+    old_layout=$(docker ps -a --format '{{.ID}}' \
+        --filter "label=devcontainer.local_folder=$PWD" \
+        --filter "label=devcontainer.config_file=${HOME:-}/.config/ralph/container/devcontainer.json")
+    container_list=$(printf '%s\n' "$labelled" "$old_layout" | awk 'NF && !seen[$0]++')
 
-    if [[ -z "$container_id" ]]; then
+    if [[ -z "$container_list" ]]; then
         echo "No sandbox container found for $PWD"
         return
     fi
 
-    docker rm -f "$container_id" >/dev/null
+    local container_ids=()
+    mapfile -t container_ids <<< "$container_list"
+    docker rm -f "${container_ids[@]}" >/dev/null
     echo "Removed sandbox container for $PWD"
 }
 
@@ -730,29 +790,21 @@ sandbox_clean() {
 resolve_prompt() {
     local mode="$1"
     local local_file="PROMPT_${mode}.md"
-    local default_file="$CONFIG_DIR/prompts/${mode}.md"
+    local default_file="$SHARE_DIR/prompts/${mode}.md"
 
     if [[ -f "$local_file" ]]; then
         echo "$local_file"
     elif [[ -f "$default_file" ]]; then
         echo "$default_file"
     else
-        echo "Error: no prompt found for mode '$mode'" >&2
-        echo "Looked for: $local_file, $default_file" >&2
-        echo "Run 'ralph init' to scaffold local prompts, or reinstall with ./install.sh" >&2
-        exit 1
+        fail_missing_share_file "$default_file"
     fi
 }
 
-# specs/019-phase-config.md §2. A whole-file override: the central copy never fills
-# a gap in the local one. Prints nothing when neither exists.
+# specs/031-install-layout.md §3.3. Prints ./ralph.yaml when it exists, else nothing.
 resolve_config() {
-    local central_file="$CONFIG_DIR/config.yaml"
-
     if [[ -f "$LOCAL_CONFIG_FILE" ]]; then
         echo "$LOCAL_CONFIG_FILE"
-    elif [[ -f "$central_file" ]]; then
-        echo "$central_file"
     fi
 }
 
@@ -761,10 +813,8 @@ config_source_label() {
 
     if [[ -z "$config_file" ]]; then
         echo "built-in (no config file)"
-    elif [[ "$config_file" == "$LOCAL_CONFIG_FILE" ]]; then
-        echo "(local)"
     else
-        echo "(central)"
+        echo "(local)"
     fi
 }
 
@@ -1720,7 +1770,6 @@ print_run_card() {
 
     source_label=$(config_source_label "$config_file")
     [[ "$source_label" == "(local)" ]] && source_label="./$config_file $source_label"
-    [[ "$source_label" == "(central)" ]] && source_label="$config_file $source_label"
     local quiet_label=off
     $quiet && quiet_label=on
 
@@ -2224,6 +2273,19 @@ cmd_metrics() {
     print_metrics_totals "$records"
 }
 
+# BSD getopt exits 0 on -T where GNU getopt exits 4 (specs/031-install-layout.md §3.5).
+require_gnu_getopt() {
+    local getopt_status=0 getopt_path
+    getopt -T >/dev/null 2>&1 || getopt_status=$?
+    if [[ $getopt_status -eq 4 ]]; then
+        return 0
+    fi
+    getopt_path=$(command -v getopt) || getopt_path=none
+    echo "Error: ralph needs GNU getopt (util-linux); $getopt_path is not." >&2
+    echo "On macOS: brew install gnu-getopt, then put \"\$(brew --prefix gnu-getopt)/bin\" first on PATH." >&2
+    exit 1
+}
+
 cmd_loop() {
     local section="$1" mode="$1"
     shift
@@ -2243,6 +2305,7 @@ cmd_loop() {
     local assume_yes=false
     local no_metrics=""
 
+    require_gnu_getopt
     ARGS=$(getopt -o n:g:m:b:e:qyh --long iterations:,goal:,model:,backend:,effort:,skip-push,push,dry-run,no-metrics,metrics,quiet,verbose,yes,help -n 'ralph' -- "$@")
     eval set -- "$ARGS"
 
@@ -3074,6 +3137,7 @@ cmd_auto() {
     local force=false
 
     local args
+    require_gnu_getopt
     args=$(getopt -o n:g:m:b:e:qyh --long iterations:,goal:,model:,backend:,effort:,skip-push,push,dry-run,no-metrics,metrics,quiet,verbose,yes,help,resume,force -n 'ralph auto' -- "$@")
     eval set -- "$args"
 
@@ -3340,6 +3404,7 @@ cmd_auto() {
     # so each phase's traps and globals stay its own. On a child failure auto
     # records the state file and exits 1.
     local phase_num=0 phase child_exit
+    export RALPH_AUTO_CHILD=1
     for phase in "${RALPH_PHASES[@]}"; do
         phase_num=$((phase_num + 1))
 
@@ -3431,7 +3496,7 @@ cmd_auto() {
             local f
             for f in IMPLEMENTATION_PLAN.md PROGRESS.md; do
                 if [[ ! -f $f ]]; then
-                    echo "Error: '$f' is missing after init; check the template in $CONFIG_DIR/templates." >&2
+                    print_missing_share_file "$SHARE_DIR/templates/$f"
                     auto_report
                     exit 1
                 fi
@@ -3445,7 +3510,24 @@ cmd_auto() {
     auto_report
 }
 
+# specs/031-install-layout.md §3.6. Prints to stderr only and never touches a
+# legacy file. An `auto` child stays silent: auto exports RALPH_AUTO_CHILD.
+warn_legacy_install() {
+    [[ -z "${RALPH_AUTO_CHILD:-}" ]] || return 0
+    local legacy_dir="${HOME:-}/.config/ralph"
+    if [[ -n "${RALPH_CONFIG_DIR:-}" || -e "$legacy_dir/prompts" \
+        || -e "$legacy_dir/container" || -e "$legacy_dir/config.yaml" ]]; then
+        echo "Warning: ralph no longer reads ~/.config/ralph or RALPH_CONFIG_DIR, which an older install set up." >&2
+        echo "Remove them; ./install.sh from a Ralph checkout removes what it once wrote. To keep custom settings, copy config.yaml to ./ralph.yaml where none exists. See the README." >&2
+    fi
+}
+
 # Main dispatch — test/resolve_prompt.bats sources everything above this line
+case "${1:-}" in
+    version|-h|--help|"") ;;
+    *) warn_legacy_install ;;
+esac
+
 case "${1:-}" in
     sandbox)    shift; cmd_sandbox "$@" ;;
     plan|build|fix|review|retro) cmd_loop "$@" ;;

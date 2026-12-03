@@ -1,6 +1,6 @@
 bats_require_minimum_version 1.5.0
 
-export RALPH="$BATS_TEST_DIRNAME/../ralph"
+export RALPH="$BATS_TEST_DIRNAME/../bin/ralph"
 
 # Tests assert ralph's host-side behaviour (e.g. the outside-container warning).
 # When tests run inside the devcontainer DEVCONTAINER=true leaks in and silently
@@ -12,7 +12,7 @@ unset RALPH_RUN_DIR
 # Source ralph's functions without its main dispatch, as resolve_prompt.bats does.
 ralph_fn() {
     (
-        export RALPH_CONFIG_DIR
+        export RALPH_SHARE_DIR
         eval "$(sed '/^# Main dispatch/,$d' "$RALPH")"
         "$@"
     )
@@ -29,17 +29,24 @@ setup() {
     git config user.name "Test"
     git commit --allow-empty -m "initial" --quiet
 
-    export RALPH_CONFIG_DIR="$TEST_DIR/.ralph-config"
-    mkdir -p "$RALPH_CONFIG_DIR/templates" "$RALPH_CONFIG_DIR/prompts"
-    echo "# Progress" > "$RALPH_CONFIG_DIR/templates/PROGRESS.md"
+    mkdir -p "$TEST_DIR/home"
+    export HOME="$TEST_DIR/home"
+    # A set XDG_CONFIG_HOME keeps git reading the host's global config, signing key included.
+    unset XDG_CONFIG_HOME
+    unset RALPH_CONFIG_DIR
+    # An exported RALPH_AUTO_CHILD from an auto run would silence the legacy warning.
+    unset RALPH_AUTO_CHILD
+    export RALPH_SHARE_DIR="$TEST_DIR/.ralph-share"
+    mkdir -p "$RALPH_SHARE_DIR/templates" "$RALPH_SHARE_DIR/prompts"
+    echo "# Progress" > "$RALPH_SHARE_DIR/templates/PROGRESS.md"
     # Use the real plan template, not a stub: it carries the '## Items' heading
     # and a column-zero exemplar entry, and item counting depends on both.
-    cp "$BATS_TEST_DIRNAME/../templates/IMPLEMENTATION_PLAN.md" \
-        "$RALPH_CONFIG_DIR/templates/IMPLEMENTATION_PLAN.md"
-    echo "# Plan prompt" > "$RALPH_CONFIG_DIR/prompts/plan.md"
-    echo "# Build prompt" > "$RALPH_CONFIG_DIR/prompts/build.md"
-    echo "# Review prompt" > "$RALPH_CONFIG_DIR/prompts/review.md"
-    echo "# Retro prompt" > "$RALPH_CONFIG_DIR/prompts/retro.md"
+    cp "$BATS_TEST_DIRNAME/../share/ralph/templates/IMPLEMENTATION_PLAN.md" \
+        "$RALPH_SHARE_DIR/templates/IMPLEMENTATION_PLAN.md"
+    echo "# Plan prompt" > "$RALPH_SHARE_DIR/prompts/plan.md"
+    echo "# Build prompt" > "$RALPH_SHARE_DIR/prompts/build.md"
+    echo "# Review prompt" > "$RALPH_SHARE_DIR/prompts/review.md"
+    echo "# Retro prompt" > "$RALPH_SHARE_DIR/prompts/retro.md"
 
     # A backend reached without a test mock is a test bug, not a real API call.
     # Built once per run, not per test: 4 files x 308 tests is measurable.
@@ -58,6 +65,7 @@ setup() {
 }
 
 teardown() {
+    chmod -R u+w "$TEST_DIR"
     rm -rf "$TEST_DIR"
 }
 
@@ -171,8 +179,8 @@ add_bare_origin() {
 # Helper: phase-aware, committing mock backend. Unlike create_streaming_backend
 # it can move the plan and HEAD, which a lifecycle test needs: build's noop exit
 # watches HEAD, and plan/review converge on the plan's hash. It reads the prompt
-# on stdin — the config dir gives each mode a distinct body (plan.md/build.md/
-# review.md above) — and acts by mode:
+# on stdin — the share directory gives each mode a distinct body (plan.md/
+# build.md/review.md above) — and acts by mode:
 #   plan   append one item on the first pass only, so the second pass converges
 #   build  append a dated PROGRESS.md entry, tick one open item and commit, moving HEAD
 #   review append one finding on the first pass only, unless MOCK_REVIEW_NOOP
@@ -221,18 +229,26 @@ MOCK
     chmod +x "$TEST_DIR/bin/claude"
 }
 
-# Helper: name the config directory by a relative path, so a card row that prints it
+# Helper: name the share directory by a relative path, so a card row that prints it
 # stays within the card width however long TMPDIR is.
-use_relative_config_dir() {
-    export RALPH_CONFIG_DIR=.ralph-config
+use_relative_share_dir() {
+    export RALPH_SHARE_DIR=.ralph-share
 }
 
-# Helper: build a PATH that hides a specific command. On NixOS and Ubuntu,
-# coreutils share a directory, so hiding one command may hide others.
-path_without() {
-    local cmd="$1"
-    echo "$PATH" | tr ':' '\n' | while read -r dir; do
-        [[ -x "$dir/$cmd" ]] || printf "%s:" "$dir"
+# Helper: print PATH with each directory that holds command $1 replaced by a copy of it, as
+# symlinks, minus that command, so every other command of the directory stays on PATH.
+path_hiding() {
+    local cmd="$1" dir entry shadow dirs=()
+    IFS=: read -ra dirs <<< "$PATH"
+    for dir in "${dirs[@]}"; do
+        if [[ -x "$dir/$cmd" ]]; then
+            shadow=$(mktemp -d "$TEST_DIR/no-$cmd.XXXXXX")
+            for entry in "$dir"/*; do
+                [[ "${entry##*/}" == "$cmd" ]] || ln -s "$entry" "$shadow/"
+            done
+            dir="$shadow"
+        fi
+        printf "%s:" "$dir"
     done
 }
 
@@ -245,11 +261,33 @@ require_yq_or_skip() {
         || skip "yq on PATH is not mikefarah yq v4: $version_line"
 }
 
+require_old_bin_bash_or_skip() {
+    [[ -x /bin/bash ]] || skip "/bin/bash is missing"
+    local major minor
+    read -r major minor <<< "$(/bin/bash -c 'echo "${BASH_VERSINFO[0]} ${BASH_VERSINFO[1]}"')"
+    BIN_BASH_RELEASE="$major.$minor"
+    if [[ "$major" -gt 4 ]] || { [[ "$major" -eq 4 ]] && [[ "$minor" -ge 4 ]]; }; then
+        skip "/bin/bash is $BIN_BASH_RELEASE, which is 4.4 or later"
+    fi
+}
+
+# Helper: put a command named $1 on PATH that exits with status $2, 0 by default.
+create_stub_command() {
+    mkdir -p "$TEST_DIR/bin"
+    printf '#!/bin/sh\nexit %s\n' "${2:-0}" > "$TEST_DIR/bin/$1"
+    chmod +x "$TEST_DIR/bin/$1"
+}
+
+# Helper: put a command named $1 on PATH that prints the version line $2.
+create_version_stub() {
+    mkdir -p "$TEST_DIR/bin"
+    printf '#!/bin/sh\necho "%s"\n' "$2" > "$TEST_DIR/bin/$1"
+    chmod +x "$TEST_DIR/bin/$1"
+}
+
 # Helper: put a yq on PATH that prints the given version line.
 create_fake_yq() {
-    mkdir -p "$TEST_DIR/bin"
-    printf '#!/usr/bin/env bash\necho "%s"\n' "$1" > "$TEST_DIR/bin/yq"
-    chmod +x "$TEST_DIR/bin/yq"
+    create_version_stub yq "$1"
 }
 
 # Helper: print the LABEL row of the run card titled TITLE found in TEXT, spaces squeezed.

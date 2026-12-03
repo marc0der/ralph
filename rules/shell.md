@@ -1,11 +1,15 @@
 # Shell rules
 
-For `ralph` and `install.sh`.
+For `bin/ralph`.
+
+`install.sh` is a separate installer that runs under bash 3.2. It shares no code with `bin/ralph`,
+so only RULE-003 and RULE-005 apply to it.
 
 ## RULE-001: One script
 
-Put all code in `ralph`. Never source a library or call a helper script.
-*Why:* `install.sh` installs one file; anything beside it is missing at run time.
+Put all code in `bin/ralph`. Never source a library or call a helper script.
+*Why:* `ralph_fn` in `test/test_helper.bash` loads functions by sourcing `bin/ralph` alone; code
+anywhere else is invisible to the suite.
 
 ## RULE-002: Check dependencies first
 
@@ -20,7 +24,7 @@ Write each error to stderr, start it with `Error:`, and exit or return non-zero.
 
 ## RULE-004: Linux and macOS
 
-Assume only Bash 4, util-linux `getopt`, mikefarah `yq` v4, `git` and `jq`. When another tool
+Assume only Bash 4.4, util-linux `getopt`, mikefarah `yq` v4, `git` and `jq`. When another tool
 differs between GNU and BSD, branch on `command -v` and support both. Never use `readlink -f`.
 
 ```bash

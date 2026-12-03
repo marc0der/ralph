@@ -2,48 +2,32 @@
 
 load test_helper
 
-# Helper: print PATH with each yq directory replaced by a copy of it, as symlinks, minus yq.
-path_without_yq() {
-    local dir entry shadow dirs=()
-    IFS=: read -ra dirs <<< "$PATH"
-    for dir in "${dirs[@]}"; do
-        if [[ -x "$dir/yq" ]]; then
-            shadow=$(mktemp -d "$TEST_DIR/no-yq.XXXXXX")
-            for entry in "$dir"/*; do
-                [[ "${entry##*/}" == yq ]] || ln -s "$entry" "$shadow/"
-            done
-            dir="$shadow"
-        fi
-        printf "%s:" "$dir"
-    done
-}
-
 @test "resolve_config prints nothing when no config file exists" {
     run ralph_fn resolve_config
     [[ "$status" -eq 0 ]]
     [[ -z "$output" ]]
 }
 
-@test "resolve_config prints the central copy when only it exists" {
-    echo "defaults: {}" > "$RALPH_CONFIG_DIR/config.yaml"
+@test "resolve_config prints nothing when only a home config exists" {
+    mkdir -p "$HOME/.config/ralph"
+    echo "defaults: {}" > "$HOME/.config/ralph/config.yaml"
     run ralph_fn resolve_config
     [[ "$status" -eq 0 ]]
-    [[ "$output" == "$RALPH_CONFIG_DIR/config.yaml" ]]
+    [[ -z "$output" ]]
 }
 
-@test "resolve_config prefers the local ralph.yaml over the central copy" {
-    echo "defaults: {}" > "$RALPH_CONFIG_DIR/config.yaml"
+@test "resolve_config prints the local ralph.yaml beside a home config" {
+    mkdir -p "$HOME/.config/ralph"
+    echo "defaults: {}" > "$HOME/.config/ralph/config.yaml"
     echo "defaults: {}" > ralph.yaml
     run ralph_fn resolve_config
     [[ "$status" -eq 0 ]]
     [[ "$output" == "ralph.yaml" ]]
 }
 
-@test "config_source_label names local, central and built-in sources" {
+@test "config_source_label names local and built-in sources" {
     run ralph_fn config_source_label ralph.yaml
     [[ "$output" == "(local)" ]]
-    run ralph_fn config_source_label "$RALPH_CONFIG_DIR/config.yaml"
-    [[ "$output" == "(central)" ]]
     run ralph_fn config_source_label ""
     [[ "$output" == "built-in (no config file)" ]]
 }
@@ -57,9 +41,31 @@ path_without_yq() {
     [[ "$output" != *"needs mikefarah yq v4"* ]]
 }
 
+@test "build with no ralph.yaml and no yq on PATH exits 0" {
+    local no_yq_path
+    no_yq_path=$(path_hiding yq)
+    "$RALPH" init
+    seed_open_item
+    PATH="${no_yq_path%:}" run "$RALPH" build --dry-run -n 1
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"[dry-run] Would run"* ]]
+}
+
+@test "build with no ralph.yaml ignores the shipped config template" {
+    local no_yq_path
+    no_yq_path=$(path_hiding yq)
+    "$RALPH" init
+    seed_open_item
+    printf 'build:\n  effort: low\n' > "$RALPH_SHARE_DIR/templates/config.yaml"
+    PATH="${no_yq_path%:}" run "$RALPH" build --dry-run -n 1
+    [[ "$status" -eq 0 ]]
+    [[ "$(card_row config "$output" build)" == "config: built-in (no config file) [build]" ]]
+    [[ "$(card_row backend "$output" build)" == "backend: claude model: sonnet effort: xhigh" ]]
+}
+
 @test "build with ralph.yaml and no yq fails naming the file and none" {
     local no_yq_path
-    no_yq_path=$(path_without_yq)
+    no_yq_path=$(path_hiding yq)
     "$RALPH" init
     seed_open_item
     echo "defaults: {}" > ralph.yaml
@@ -68,14 +74,14 @@ path_without_yq() {
     [[ "$output" == *"Error: ralph.yaml needs mikefarah yq v4 (https://github.com/mikefarah/yq); found: none."* ]]
 }
 
-@test "build with the central copy and the Python yq fails naming the version line" {
+@test "build with ralph.yaml and the Python yq fails naming the version line" {
     create_fake_yq "yq 3.4.3"
     "$RALPH" init
     seed_open_item
-    echo "defaults: {}" > "$RALPH_CONFIG_DIR/config.yaml"
+    echo "defaults: {}" > ralph.yaml
     PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --dry-run
     [[ "$status" -eq 1 ]]
-    [[ "$output" == *"Error: $RALPH_CONFIG_DIR/config.yaml needs mikefarah yq v4"*"found: yq 3.4.3."* ]]
+    [[ "$output" == *"Error: ralph.yaml needs mikefarah yq v4"*"found: yq 3.4.3."* ]]
 }
 
 @test "build with mikefarah yq v3 fails the version check" {
@@ -291,10 +297,10 @@ run_retro_with_config() {
     require_yq_or_skip
     "$RALPH" init
     seed_open_item
-    printf 'defaults:\n  skip_push: true\n  iterations: 3\n' > "$RALPH_CONFIG_DIR/config.yaml"
+    printf 'defaults:\n  skip_push: true\n  iterations: 3\n' > ralph.yaml
     run --separate-stderr "$RALPH" build --dry-run -n 1
     [[ "$status" -eq 1 ]]
-    [[ "$stderr" == *"Error: $RALPH_CONFIG_DIR/config.yaml: defaults.skip_push is not allowed in defaults; set it under build or fix."* ]]
+    [[ "$stderr" == *"Error: ralph.yaml: defaults.skip_push is not allowed in defaults; set it under build or fix."* ]]
     [[ "$stderr" == *"defaults.iterations is not allowed in defaults; set it under plan, build or fix."* ]]
 }
 
@@ -357,9 +363,10 @@ run_retro_with_config() {
     [[ "$output" == *"Would run: codex exec "*" --model gpt-x -c model_reasoning_effort=ultra --foo bar <prompt>"* ]]
 }
 
-@test "a local file omitting a key takes the built-in default, not the central value" {
+@test "a local file omitting a key takes the built-in default, not the home config value" {
     require_yq_or_skip
-    printf 'defaults:\n  model: haiku\n' > "$RALPH_CONFIG_DIR/config.yaml"
+    mkdir -p "$HOME/.config/ralph"
+    printf 'defaults:\n  model: haiku\n' > "$HOME/.config/ralph/config.yaml"
     run_build_with_config 'build:\n  effort: low\n'
     [[ "$status" -eq 0 ]]
     [[ "$(card_row backend "$stderr" build)" == *" model: sonnet effort: "* ]]
@@ -481,16 +488,10 @@ run_retro_with_config() {
     [[ "$output" != *"━━ ralph"* ]]
 }
 
-@test "the run card names the local and central sources" {
+@test "the run card names the local source" {
     require_yq_or_skip
-    use_relative_config_dir
     "$RALPH" init
     seed_open_item
-    printf 'build:\n  effort: high\n' > "$RALPH_CONFIG_DIR/config.yaml"
-    run --separate-stderr "$RALPH" build --dry-run
-    [[ "$status" -eq 0 ]]
-    [[ "$(card_row config "$stderr" build)" == "config: $RALPH_CONFIG_DIR/config.yaml (central) [build]" ]]
-    [[ "$(card_row backend "$stderr" build)" == *"effort: high" ]]
     printf 'build:\n  skip_push: true\n  quiet: true\n' > ralph.yaml
     run --separate-stderr "$RALPH" build --dry-run -n 3 -b codex -m gpt-x
     [[ "$status" -eq 0 ]]
@@ -606,7 +607,7 @@ run_retro_with_config() {
 }
 
 @test "fix --dry-run runs build mode under the fix section" {
-    use_relative_config_dir
+    use_relative_share_dir
     "$RALPH" init
     seed_open_item
     run --separate-stderr "$RALPH" fix --dry-run
@@ -669,63 +670,27 @@ run_retro_with_config() {
     [[ "$output" == *"before running 'ralph fix'"* ]]
 }
 
-@test "install.sh installs config.yaml over the old central copy" {
-    echo "stale: true" > "$RALPH_CONFIG_DIR/config.yaml"
-    RALPH_BIN_DIR="$TEST_DIR/install-bin" run "$BATS_TEST_DIRNAME/../install.sh"
-    [[ "$status" -eq 0 ]]
-    [[ "$output" == *"Config:     $RALPH_CONFIG_DIR/config.yaml"* ]]
-    cmp "$BATS_TEST_DIRNAME/../templates/config.yaml" "$RALPH_CONFIG_DIR/config.yaml"
-}
-
 @test "the repository root holds no config.yaml" {
     [[ ! -e "$BATS_TEST_DIRNAME/../config.yaml" ]]
-    [[ -f "$BATS_TEST_DIRNAME/../templates/config.yaml" ]]
-}
-
-@test "install.sh writes no config.yaml under templates" {
-    RALPH_BIN_DIR="$TEST_DIR/install-bin" run "$BATS_TEST_DIRNAME/../install.sh"
-    [[ "$status" -eq 0 ]]
-    [[ -f "$RALPH_CONFIG_DIR/config.yaml" ]]
-    [[ ! -e "$RALPH_CONFIG_DIR/templates/config.yaml" ]]
-}
-
-@test "install.sh warns when mikefarah yq v4 is absent" {
-    create_fake_yq "yq 3.4.3"
-    PATH="$TEST_DIR/bin:$PATH" RALPH_BIN_DIR="$TEST_DIR/install-bin" run "$BATS_TEST_DIRNAME/../install.sh"
-    [[ "$status" -eq 0 ]]
-    [[ "$output" == *"Warning: ralph needs mikefarah yq v4 to read config.yaml; install it or remove $RALPH_CONFIG_DIR/config.yaml."* ]]
-}
-
-@test "install.sh warns when mikefarah yq is version 3" {
-    create_fake_yq "yq version 3.4.1 (https://github.com/mikefarah/yq/)"
-    PATH="$TEST_DIR/bin:$PATH" RALPH_BIN_DIR="$TEST_DIR/install-bin" run "$BATS_TEST_DIRNAME/../install.sh"
-    [[ "$status" -eq 0 ]]
-    [[ "$output" == *"Warning: ralph needs mikefarah yq v4 to read config.yaml; install it or remove $RALPH_CONFIG_DIR/config.yaml."* ]]
-}
-
-@test "install.sh prints no yq warning with mikefarah yq v4" {
-    require_yq_or_skip
-    RALPH_BIN_DIR="$TEST_DIR/install-bin" run "$BATS_TEST_DIRNAME/../install.sh"
-    [[ "$status" -eq 0 ]]
-    [[ "$output" != *"needs mikefarah yq v4"* ]]
+    [[ -f "$BATS_TEST_DIRNAME/../share/ralph/templates/config.yaml" ]]
 }
 
 @test "the shipped config.yaml validates and sets no backend-tied key" {
     require_yq_or_skip
-    use_relative_config_dir
-    cp "$BATS_TEST_DIRNAME/../templates/config.yaml" "$RALPH_CONFIG_DIR/config.yaml"
+    cp "$BATS_TEST_DIRNAME/../share/ralph/templates/config.yaml" ralph.yaml
     "$RALPH" init
     seed_open_item
     run --separate-stderr "$RALPH" build -b codex --dry-run
     [[ "$status" -eq 0 ]]
-    [[ "$(card_row config "$stderr" build)" == "config: $RALPH_CONFIG_DIR/config.yaml (central) [build]" ]]
+    [[ "$(card_row config "$stderr" build)" == "config: ./ralph.yaml (local) [build]" ]]
     [[ "$stderr" != *"overrides config backend"* ]]
 }
 
 # Helper: the card rows of a --dry-run in each phase, with the source cut from config.
 # Review and retro run first, while the plan holds no open item; plan, build and fix follow one.
+# With EXPECTED_SOURCE given, returns 1 when a phase's uncut config row names another source.
 dry_run_card_rows() {
-    local phase card_stderr
+    local expected_source="${1:-}" phase card_stderr
     seed_progress_entry
     grep -v '^- \[ \]' IMPLEMENTATION_PLAN.md > plan.tmp && mv plan.tmp IMPLEMENTATION_PLAN.md
     for phase in review retro plan build fix; do
@@ -733,6 +698,9 @@ dry_run_card_rows() {
         local args=()
         [[ "$phase" == plan ]] && args=(-g goal)
         card_stderr=$("$RALPH" "$phase" --dry-run "${args[@]}" 2>&1 >/dev/null) || return 1
+        if [[ -n "$expected_source" ]]; then
+            [[ "$(card_row config "$card_stderr" "$phase")" == "config: $expected_source [$phase]" ]] || return 1
+        fi
         card_row backend "$card_stderr" "$phase"
         card_row config "$card_stderr" "$phase" | sed 's/^config: .* \[/config: [/'
         card_row iterations "$card_stderr" "$phase"
@@ -743,15 +711,14 @@ dry_run_card_rows() {
 
 @test "the shipped config.yaml drifts from no built-in in plan, build, fix, review and retro" {
     require_yq_or_skip
-    use_relative_config_dir
     "$RALPH" init
     seed_shipped_item
     seed_cycle_base
-    cp "$BATS_TEST_DIRNAME/../templates/config.yaml" "$RALPH_CONFIG_DIR/config.yaml"
+    cp "$BATS_TEST_DIRNAME/../share/ralph/templates/config.yaml" ralph.yaml
     local shipped builtin
-    shipped=$(dry_run_card_rows)
-    rm "$RALPH_CONFIG_DIR/config.yaml"
-    builtin=$(dry_run_card_rows)
+    shipped=$(dry_run_card_rows "./ralph.yaml (local)")
+    rm ralph.yaml
+    builtin=$(dry_run_card_rows "built-in (no config file)")
     [[ "$(grep -c '^config: \[' <<< "$shipped")" -eq 5 ]]
     [[ "$(grep '^config: \[' <<< "$shipped" | tr '\n' ' ')" == "config: [review] config: [retro] config: [plan] config: [build] config: [fix] " ]]
     [[ "$shipped" == "$builtin" ]]
@@ -819,7 +786,7 @@ dry_run_card_rows() {
 }
 
 @test "phase default: the shipped config.yaml sets no model or effort and every backend example reads claude" {
-    local template="$BATS_TEST_DIRNAME/../templates/config.yaml"
+    local template="$BATS_TEST_DIRNAME/../share/ralph/templates/config.yaml"
     [[ "$(grep -cE '^ *(model|effort):' "$template" || true)" -eq 0 ]]
     [[ "$(grep -cE '^ *# backend: [a-z]+$' "$template")" -eq 5 ]]
     [[ "$(grep -cE '^ *# backend: claude$' "$template")" -eq 5 ]]

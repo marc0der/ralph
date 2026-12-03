@@ -219,13 +219,13 @@ load test_helper
 }
 
 @test "run card prints the branch and prompt rows" {
-    use_relative_config_dir
+    use_relative_share_dir
     "$RALPH" init
     seed_open_item
     run --separate-stderr "$RALPH" build --dry-run
     [ "$status" -eq 0 ]
     [ "$(card_row branch "$stderr" build)" = "branch: $(git branch --show-current)" ]
-    [ "$(card_row prompt "$stderr" build)" = "prompt: $RALPH_CONFIG_DIR/prompts/build.md" ]
+    [ "$(card_row prompt "$stderr" build)" = "prompt: $RALPH_SHARE_DIR/prompts/build.md" ]
 }
 
 @test "run card titles a fix run with its section" {
@@ -243,15 +243,10 @@ load test_helper
     [ "$(card_row config "$stderr" build)" = "config: built-in (no config file) [build]" ]
 }
 
-@test "run card names the local and central config sources with their section" {
+@test "run card names the local config source with its section" {
     require_yq_or_skip
-    use_relative_config_dir
     "$RALPH" init
     seed_open_item
-    printf 'build:\n  effort: high\n' > "$RALPH_CONFIG_DIR/config.yaml"
-    run --separate-stderr "$RALPH" build --dry-run
-    [ "$status" -eq 0 ]
-    [ "$(card_row config "$stderr" build)" = "config: $RALPH_CONFIG_DIR/config.yaml (central) [build]" ]
     printf 'build:\n  quiet: true\n' > ralph.yaml
     run --separate-stderr "$RALPH" build --dry-run
     [ "$status" -eq 0 ]
