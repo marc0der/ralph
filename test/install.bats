@@ -10,12 +10,20 @@ setup_file() {
     export CHECKOUT INSTALL
 }
 
+IGNORE_WARNING="Warning: install.sh ignores RALPH_BIN_DIR and RALPH_CONFIG_DIR; PREFIX replaces RALPH_BIN_DIR."
+USAGE=$'Usage: ./install.sh [PREFIX]\n       ./install.sh --help'
+
 # Helper: run install.sh with a stub docker first on PATH, so no test reaches the host's docker.
 run_install() {
+    local run_flag=""
+    if [[ "${1:-}" == "--separate-stderr" ]]; then
+        run_flag="$1"
+        shift
+    fi
     mkdir -p "$TEST_DIR/docker-bin"
     printf '#!/bin/sh\nexit 0\n' > "$TEST_DIR/docker-bin/docker"
     chmod +x "$TEST_DIR/docker-bin/docker"
-    PATH="$TEST_DIR/docker-bin:$PATH" run "$BASH" "$INSTALL" "$@"
+    PATH="$TEST_DIR/docker-bin:$PATH" run ${run_flag:+"$run_flag"} "$BASH" "$INSTALL" "$@"
 }
 
 @test "a fresh install creates an executable bin/ralph that runs init --prompts --config" {
@@ -82,4 +90,80 @@ run_install() {
     local listing
     listing="$(cd "$TEST_DIR/prefix" && find . -mindepth 1 -maxdepth 2 | LC_ALL=C sort)"
     [[ "$listing" == "$(printf '%s\n' ./bin ./bin/ralph ./share ./share/ralph)" ]]
+}
+
+@test "an unknown option exits 1 with an Error line and the usage on stderr" {
+    run_install --separate-stderr --bogus
+    [[ "$status" -eq 1 ]]
+    [[ -z "$output" ]]
+    [[ "$stderr" == "Error: unknown option: --bogus"$'\n'"$USAGE" ]]
+    [[ ! -e "$TEST_DIR/--bogus" ]]
+}
+
+@test "option parsing rejects a second argument with an Error line and installs nothing" {
+    run_install --separate-stderr "$TEST_DIR/first" "$TEST_DIR/second"
+    [[ "$status" -eq 1 ]]
+    [[ -z "$output" ]]
+    [[ "$stderr" == "Error: unexpected argument: $TEST_DIR/second"$'\n'"$USAGE" ]]
+    [[ ! -e "$TEST_DIR/first" ]]
+    [[ ! -e "$TEST_DIR/second" ]]
+}
+
+@test "option --help prints the usage and exits 0" {
+    run_install --separate-stderr --help
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == "$USAGE" ]]
+    [[ -z "$stderr" ]]
+}
+
+@test "option PREFIX as a relative path installs under the working directory" {
+    mkdir "$TEST_DIR/work"
+    cd "$TEST_DIR/work"
+    run_install relative/prefix
+    [[ "$status" -eq 0 ]]
+    [[ -x "$TEST_DIR/work/relative/prefix/bin/ralph" ]]
+    diff -r "$CHECKOUT/share/ralph" "$TEST_DIR/work/relative/prefix/share/ralph"
+    grep -qxF "Shipped files: $PWD/relative/prefix/share/ralph" <<< "$output"
+}
+
+@test "option variable RALPH_BIN_DIR is ignored with a warning" {
+    unset RALPH_CONFIG_DIR
+    RALPH_BIN_DIR="$TEST_DIR/old-bin" run_install --separate-stderr "$TEST_DIR/prefix"
+    [[ "$status" -eq 0 ]]
+    grep -qxF "$IGNORE_WARNING" <<< "$stderr"
+    [[ -x "$TEST_DIR/prefix/bin/ralph" ]]
+    [[ ! -e "$TEST_DIR/old-bin" ]]
+}
+
+@test "option variable RALPH_CONFIG_DIR is ignored with a warning" {
+    unset RALPH_BIN_DIR
+    RALPH_CONFIG_DIR="$TEST_DIR/old-config" run_install --separate-stderr "$TEST_DIR/prefix"
+    [[ "$status" -eq 0 ]]
+    grep -qxF "$IGNORE_WARNING" <<< "$stderr"
+    [[ -x "$TEST_DIR/prefix/bin/ralph" ]]
+    [[ ! -e "$TEST_DIR/old-config" ]]
+}
+
+@test "option variables that are empty give no ignore warning" {
+    RALPH_BIN_DIR="" RALPH_CONFIG_DIR="" run_install --separate-stderr "$TEST_DIR/prefix"
+    [[ "$status" -eq 0 ]]
+    [[ "$stderr" != *"$IGNORE_WARNING"* ]]
+}
+
+@test "option PREFIX omitted with HOME unset or empty exits 1 and asks for it" {
+    unset HOME
+    run_install --separate-stderr
+    [[ "$status" -eq 1 ]]
+    [[ "$stderr" == "Error: "*"pass a PREFIX"* ]]
+    HOME="" run_install --separate-stderr
+    [[ "$status" -eq 1 ]]
+    [[ "$stderr" == "Error: "*"pass a PREFIX"* ]]
+}
+
+@test "option PREFIX given with HOME unset installs" {
+    unset HOME
+    run_install "$TEST_DIR/prefix"
+    [[ "$status" -eq 0 ]]
+    [[ -x "$TEST_DIR/prefix/bin/ralph" ]]
+    diff -r "$CHECKOUT/share/ralph" "$TEST_DIR/prefix/share/ralph"
 }
