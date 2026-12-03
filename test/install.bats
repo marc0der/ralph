@@ -379,6 +379,18 @@ seed_legacy() {
     [[ ! -e "$HOME/.local/bin" ]]
 }
 
+@test "install.sh into a PREFIX with a linked bin exits 1 and names the link target" {
+    local prefix="$TEST_DIR/prefix" dotfiles
+    mkdir -p "$TEST_DIR/dotfiles/bin" "$prefix"
+    ln -s "$TEST_DIR/dotfiles/bin" "$prefix/bin"
+    dotfiles="$(cd -P "$TEST_DIR/dotfiles" && pwd)"
+    run_install --separate-stderr "$prefix"
+    [[ "$status" -eq 1 ]]
+    grep -qxF "Error: $prefix/bin links into $dotfiles, so ralph could not find its shipped files; pass $dotfiles as PREFIX" <<< "$stderr"
+    [[ ! -e "$prefix/share" ]]
+    [[ -z "$(ls -A "$TEST_DIR/dotfiles/bin")" ]]
+}
+
 @test "a PREFIX/bin off PATH gives the export PATH warning" {
     local prefix="$TEST_DIR/prefix"
     run_install --separate-stderr "$prefix"

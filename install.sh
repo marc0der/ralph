@@ -72,6 +72,14 @@ refuse_own_checkout() {
     done
 }
 
+refuse_linked_bin() {
+    local bin_parent
+    if [ -d "$PREFIX/bin" ] && ! [ "$PREFIX/bin/.." -ef "$PREFIX" ]; then
+        bin_parent="$(cd -P "$PREFIX/bin/.." && pwd)" || fail "could not resolve $PREFIX/bin/.."
+        fail "$PREFIX/bin links into $bin_parent, so ralph could not find its shipped files; pass $bin_parent as PREFIX"
+    fi
+}
+
 warn_off_path() {
     case ":$PATH:" in
         *":$PREFIX/bin:"*) ;;
@@ -260,6 +268,7 @@ if [ -d "$PREFIX/bin/ralph" ] && [ ! -L "$PREFIX/bin/ralph" ]; then
 fi
 
 refuse_own_checkout
+refuse_linked_bin
 
 mkdir -p "$PREFIX/bin" "$PREFIX/share" || fail "could not create $PREFIX/bin and $PREFIX/share"
 
