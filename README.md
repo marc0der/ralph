@@ -33,14 +33,33 @@ Or let it run the whole thing for you: `ralph auto -g specs/my-feature.md`.
 
 You'll need Docker (rootful) and the devcontainer CLI (`npm install -g @devcontainers/cli`) for the sandbox, plus the CLI of whichever agent you use. Ralph needs [mikefarah `yq` v4](https://github.com/mikefarah/yq) only when your project has a `./ralph.yaml`, so install that on the host if it does; the sandbox already has it.
 
-## Upgrading from install.sh
+## Upgrading
 
-Earlier versions installed with `install.sh`, which put the script at `~/.local/bin/ralph` and its files in `~/.config/ralph/`. Ralph no longer reads `~/.config/ralph` or `RALPH_CONFIG_DIR`, and it prints a warning while either is still there. Upgrade while no Ralph run is active in any sandbox, because every sandbox shares one copy of the script, and the first `ralph sandbox` start after an upgrade rewrites it.
+```bash
+git pull && ./install.sh
+```
 
-1. In each workspace that has a sandbox, run `~/.local/bin/ralph sandbox clean`. Only the old binary finds a sandbox that the old release made, so do this before you remove it.
-2. Run `rm ~/.local/bin/ralph`. An old copy there can come before the new install on your `PATH`.
-3. Copy a customised `~/.config/ralph/config.yaml` to `./ralph.yaml` in each workspace that has none. A workspace with its own `./ralph.yaml` never read the central copy.
-4. Run `rm -rf ~/.config/ralph`.
+Run this in your Ralph checkout, and pass your `PREFIX` again if you installed under one. Upgrade while no Ralph run is active in any sandbox, because every sandbox shares one copy of the script, and the first `ralph sandbox` start after an upgrade rewrites it.
+
+Earlier versions kept their files in `~/.config/ralph/`. Ralph no longer reads that directory or `RALPH_CONFIG_DIR`, and it warns while the variable is set or the directory holds `prompts/`, `container/` or `config.yaml`. `install.sh` removes these paths from `~/.config/ralph/`:
+
+- `prompts/plan.md`, `prompts/build.md`, `prompts/review.md` and `prompts/retro.md`
+- `templates/PROGRESS.md` and `templates/IMPLEMENTATION_PLAN.md`
+- `container/Dockerfile` and `container/devcontainer.json`
+- `skills/commit/SKILL.md`
+- `config.yaml`, if you never changed it
+- `prompts/`, `templates/`, `container/`, `skills/commit/`, `skills/` and `~/.config/ralph/` itself, each only when left empty
+
+It keeps an edited `config.yaml` and every other file, and prints `Kept:` for the edited `config.yaml` and for each other file in those subdirectories. Copy the settings you want from a kept `config.yaml` to `./ralph.yaml` in each workspace that has none, then delete it. A workspace with its own `./ralph.yaml` never read the central copy. While an old sandbox is running, `install.sh` removes nothing there, so stop that sandbox and run `./install.sh` again.
+
+`install.sh` never removes a container. Run `ralph sandbox clean` in each workspace that an `Old sandbox container for` line names.
+
+`install.sh` does not migrate an install made with `RALPH_CONFIG_DIR`. List its sandbox containers, with `<dir>` as the value of that variable, then remove each one:
+
+```bash
+docker ps -a --filter label=devcontainer.config_file=<dir>/container/devcontainer.json
+docker rm -f <container id>
+```
 
 ## How it works
 
