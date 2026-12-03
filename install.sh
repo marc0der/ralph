@@ -48,6 +48,13 @@ roll_back() {
         echo "Error: could not restore $PREFIX/share/ralph; the previous files are in $STAGE_DIR/old" >&2
         STAGE_DIR="" # keeps the only copy of the previous files
     fi
+    if [ -n "$FIRST_SHARE" ]; then
+        delete_or_warn "$PREFIX/share/ralph"
+    fi
+    if [ -n "$REMOVED_LINK" ] && ! path_present "$PREFIX/bin/ralph"; then
+        ln -s "$REMOVED_LINK" "$PREFIX/bin/ralph" ||
+            echo "Error: could not restore the link $PREFIX/bin/ralph to $REMOVED_LINK" >&2
+    fi
     delete_or_warn "$STAGED_SCRIPT"
     delete_or_warn "$STAGE_DIR"
 }
@@ -244,6 +251,8 @@ mkdir -p "$PREFIX/bin" "$PREFIX/share" || fail "could not create $PREFIX/bin and
 INSTALL_DONE=""
 STAGED_SCRIPT=""
 STAGE_DIR=""
+FIRST_SHARE=""
+REMOVED_LINK=""
 trap roll_back EXIT
 
 STAGED_SCRIPT="$(mktemp "$PREFIX/bin/.ralph.XXXXXX")" || fail "could not write to $PREFIX/bin"
@@ -257,8 +266,12 @@ if path_present "$PREFIX/share/ralph"; then
     mv "$PREFIX/share/ralph" "$STAGE_DIR/old" || fail "could not move $PREFIX/share/ralph aside"
 fi
 mv "$STAGE_DIR/new" "$PREFIX/share/ralph" || fail "could not write $PREFIX/share/ralph"
+if ! path_present "$STAGE_DIR/old"; then
+    FIRST_SHARE=1
+fi
 # mv moves a file into a symlinked directory instead of replacing the link
 if [ -L "$PREFIX/bin/ralph" ] && [ -d "$PREFIX/bin/ralph" ]; then
+    REMOVED_LINK="$(readlink "$PREFIX/bin/ralph")" || fail "could not read the link $PREFIX/bin/ralph"
     rm "$PREFIX/bin/ralph" || fail "could not remove $PREFIX/bin/ralph"
 fi
 mv -f "$STAGED_SCRIPT" "$PREFIX/bin/ralph" || fail "could not write $PREFIX/bin/ralph"

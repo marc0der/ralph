@@ -274,6 +274,50 @@ seed_legacy() {
     [[ "$(cat "${kept[0]}/marker")" == "previous" ]]
 }
 
+@test "undo of a failed script rename in a fresh PREFIX leaves no share/ralph" {
+    local prefix="$TEST_DIR/prefix"
+    create_failing_mv "$prefix"
+    PATH="$TEST_DIR/bin:$PATH" run_install --separate-stderr "$prefix"
+    [[ "$status" -eq 1 ]]
+    grep -qxF "Error: could not write $prefix/bin/ralph" <<< "$stderr"
+    [[ ! -e "$prefix/share/ralph" ]]
+}
+
+@test "undo of a failed script rename keeps a bin/ralph link to a directory" {
+    local prefix="$TEST_DIR/prefix"
+    mkdir -p "$prefix/bin" "$TEST_DIR/linked"
+    ln -s ../../linked "$prefix/bin/ralph"
+    create_failing_mv "$prefix"
+    PATH="$TEST_DIR/bin:$PATH" run_install --separate-stderr "$prefix"
+    [[ "$status" -eq 1 ]]
+    grep -qxF "Error: could not write $prefix/bin/ralph" <<< "$stderr"
+    [[ -L "$prefix/bin/ralph" ]]
+    [[ "$(readlink "$prefix/bin/ralph")" == "../../linked" ]]
+}
+
+@test "a failed removal of a bin/ralph directory link adds nothing to that directory" {
+    local prefix="$TEST_DIR/prefix"
+    mkdir -p "$prefix/bin" "$TEST_DIR/linked"
+    ln -s ../../linked "$prefix/bin/ralph"
+    create_stub_command rm 1
+    PATH="$TEST_DIR/bin:$PATH" run_install --separate-stderr "$prefix"
+    [[ "$status" -eq 1 ]]
+    grep -qxF "Error: could not remove $prefix/bin/ralph" <<< "$stderr"
+    [[ -z "$(ls -A "$TEST_DIR/linked")" ]]
+}
+
+@test "a bin/ralph link that cannot be recreated is named, and the staging files still go" {
+    local prefix="$TEST_DIR/prefix"
+    mkdir -p "$prefix/bin" "$TEST_DIR/linked"
+    ln -s ../../linked "$prefix/bin/ralph"
+    create_failing_mv "$prefix"
+    create_stub_command ln 1
+    PATH="$TEST_DIR/bin:$PATH" run_install --separate-stderr "$prefix"
+    [[ "$status" -eq 1 ]]
+    grep -qxF "Error: could not restore the link $prefix/bin/ralph to ../../linked" <<< "$stderr"
+    [[ -z "$(find "$prefix" -name '.ralph.*')" ]]
+}
+
 @test "copy edge case of a directory at bin/ralph exits 1 and creates no share" {
     local prefix="$TEST_DIR/prefix"
     mkdir -p "$prefix/bin/ralph"
