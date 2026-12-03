@@ -18,6 +18,11 @@ usage_error() {
     exit 1
 }
 
+fail() {
+    echo "Error: $1" >&2
+    exit 1
+}
+
 if [ "$#" -gt 1 ]; then
     usage_error "unexpected argument: $2"
 fi
@@ -35,8 +40,7 @@ esac
 PREFIX="${1:-}"
 if [ -z "$PREFIX" ]; then
     if [ -z "${HOME:-}" ]; then
-        echo "Error: HOME is unset or empty; pass a PREFIX: ./install.sh PREFIX" >&2
-        exit 1
+        fail "HOME is unset or empty; pass a PREFIX: ./install.sh PREFIX"
     fi
     PREFIX="$HOME/.local"
 fi
