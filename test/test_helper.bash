@@ -271,18 +271,23 @@ require_old_bin_bash_or_skip() {
     fi
 }
 
-# Helper: put a getopt on PATH whose -T exits 0, as BSD getopt does.
-create_bsd_getopt() {
+# Helper: put a command named $1 on PATH that exits with status $2, 0 by default.
+create_stub_command() {
     mkdir -p "$TEST_DIR/bin"
-    printf '#!/usr/bin/env bash\nexit 0\n' > "$TEST_DIR/bin/getopt"
-    chmod +x "$TEST_DIR/bin/getopt"
+    printf '#!/bin/sh\nexit %s\n' "${2:-0}" > "$TEST_DIR/bin/$1"
+    chmod +x "$TEST_DIR/bin/$1"
+}
+
+# Helper: put a command named $1 on PATH that prints the version line $2.
+create_version_stub() {
+    mkdir -p "$TEST_DIR/bin"
+    printf '#!/bin/sh\necho "%s"\n' "$2" > "$TEST_DIR/bin/$1"
+    chmod +x "$TEST_DIR/bin/$1"
 }
 
 # Helper: put a yq on PATH that prints the given version line.
 create_fake_yq() {
-    mkdir -p "$TEST_DIR/bin"
-    printf '#!/usr/bin/env bash\necho "%s"\n' "$1" > "$TEST_DIR/bin/yq"
-    chmod +x "$TEST_DIR/bin/yq"
+    create_version_stub yq "$1"
 }
 
 # Helper: print the LABEL row of the run card titled TITLE found in TEXT, spaces squeezed.

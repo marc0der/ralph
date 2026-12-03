@@ -16,7 +16,8 @@ YQ_WARNING="Warning: yq is missing or is not mikefarah yq v4 (https://github.com
 DEVCONTAINER_WARNING="Warning: the devcontainer CLI is not on PATH; ralph sandbox needs it."
 
 # Helper: run install.sh with a stub docker first on PATH, so no test reaches the host's docker.
-# INSTALL_BASH names another bash to run it with.
+# The stub logs each call to $TEST_DIR/docker-calls as one line with every argument in angle
+# brackets. INSTALL_BASH names another bash to run it with.
 run_install() {
     local run_flag=""
     if [[ "${1:-}" == "--separate-stderr" ]]; then
@@ -26,6 +27,8 @@ run_install() {
     mkdir -p "$TEST_DIR/docker-bin"
     cat > "$TEST_DIR/docker-bin/docker" <<STUB
 #!/bin/sh
+printf '<%s>' "\$@" >> "$TEST_DIR/docker-calls"
+printf '\n' >> "$TEST_DIR/docker-calls"
 if [ -e "$TEST_DIR/docker-ps" ]; then
     cat "$TEST_DIR/docker-ps"
 fi
@@ -44,19 +47,6 @@ assert_success_lines() {
     [[ "$version" == "ralph "?* ]]
     grep -qxF "Installed ralph ${version#ralph } to $prefix/bin/ralph" <<< "$text"
     grep -qxF "Shipped files: $prefix/share/ralph" <<< "$text"
-}
-
-# Helper: put a bash on PATH whose --version prints the given line.
-create_fake_bash() {
-    mkdir -p "$TEST_DIR/bin"
-    printf '#!/bin/sh\necho "%s"\n' "$1" > "$TEST_DIR/bin/bash"
-    chmod +x "$TEST_DIR/bin/bash"
-}
-
-create_stub_command() {
-    mkdir -p "$TEST_DIR/bin"
-    printf '#!/bin/sh\nexit %s\n' "${2:-0}" > "$TEST_DIR/bin/$1"
-    chmod +x "$TEST_DIR/bin/$1"
 }
 
 # Helper: put an mv on PATH that fails a rename onto $1/bin/ralph and runs the real mv otherwise.
@@ -84,19 +74,6 @@ fi
 exec "$(command -v mv)" "\$@"
 STUB
     chmod +x "$TEST_DIR/bin/mv"
-}
-
-# Helper: put a docker on PATH that lists one running container, and logs each call to
-# $TEST_DIR/docker-calls as one line with every argument in angle brackets.
-create_logging_docker() {
-    mkdir -p "$TEST_DIR/bin"
-    cat > "$TEST_DIR/bin/docker" <<STUB
-#!/bin/sh
-printf '<%s>' "\$@" >> "$TEST_DIR/docker-calls"
-printf '\n' >> "$TEST_DIR/docker-calls"
-printf 'aaa111\trunning\t%s\n' "$TEST_DIR/first"
-STUB
-    chmod +x "$TEST_DIR/bin/docker"
 }
 
 # Helper: write every path a past install.sh wrote under $HOME/.config/ralph, with a shipped
@@ -460,7 +437,7 @@ seed_legacy() {
 }
 
 @test "a getopt whose -T exits 0 gives the getopt warning and exit 0" {
-    create_bsd_getopt
+    create_stub_command getopt 0
     PATH="$TEST_DIR/bin:$PATH" run_install --separate-stderr "$TEST_DIR/prefix"
     [[ "$status" -eq 0 ]]
     grep -qxF "Warning: ralph needs GNU getopt (util-linux); $TEST_DIR/bin/getopt is not." <<< "$stderr"
@@ -484,7 +461,7 @@ seed_legacy() {
 
 @test "a bash that reports 3.2 gives the bash warning after both success lines" {
     local prefix="$TEST_DIR/prefix"
-    create_fake_bash "GNU bash, version 3.2.57(1)-release"
+    create_version_stub bash "GNU bash, version 3.2.57(1)-release"
     PATH="$TEST_DIR/bin:$PATH" run_install "$prefix"
     [[ "$status" -eq 0 ]]
     assert_success_lines "$prefix" "$output"
@@ -500,16 +477,16 @@ seed_legacy() {
 @test "the bash warning covers 4.3 and an unreadable version, and not 4.4 or 5.0" {
     local version
     for version in 4.4 5.0; do
-        create_fake_bash "GNU bash, version $version.0(1)-release"
+        create_version_stub bash "GNU bash, version $version.0(1)-release"
         PATH="$TEST_DIR/bin:$PATH" run_install --separate-stderr "$TEST_DIR/prefix"
         [[ "$status" -eq 0 ]]
         [[ "$stderr" != *"ralph needs bash"* ]]
     done
-    create_fake_bash "GNU bash, version 4.3.48(1)-release"
+    create_version_stub bash "GNU bash, version 4.3.48(1)-release"
     PATH="$TEST_DIR/bin:$PATH" run_install --separate-stderr "$TEST_DIR/prefix"
     [[ "$status" -eq 0 ]]
     grep -qxF "Warning: ralph needs bash 4.4 or later; the first bash on PATH is 4.3." <<< "$stderr"
-    create_fake_bash "not a version line"
+    create_version_stub bash "not a version line"
     PATH="$TEST_DIR/bin:$PATH" run_install --separate-stderr "$TEST_DIR/prefix"
     [[ "$status" -eq 0 ]]
     grep -qxF "Warning: ralph needs bash 4.4 or later; the first bash on PATH is of unknown version." <<< "$stderr"
@@ -786,8 +763,8 @@ Removed: $legacy_dir" ]]
 }
 
 @test "the ps call lists every container with the legacy config label and the report fields" {
-    create_logging_docker
-    PATH="$TEST_DIR/bin:$PATH" run "$BASH" "$INSTALL" "$TEST_DIR/prefix"
+    printf 'aaa111\trunning\t%s\n' "$TEST_DIR/first" > "$TEST_DIR/docker-ps"
+    run_install "$TEST_DIR/prefix"
     [[ "$status" -eq 0 ]]
     local filter="<--filter><label=devcontainer.config_file=$HOME/.config/ralph/container/devcontainer.json>"
     local format='<--format><{{.ID}}\t{{.State}}\t{{.Label "devcontainer.local_folder"}}>'
@@ -797,8 +774,8 @@ Removed: $legacy_dir" ]]
 }
 
 @test "the ps call is skipped when HOME names a missing directory" {
-    create_logging_docker
-    HOME="$TEST_DIR/missing-home" PATH="$TEST_DIR/bin:$PATH" run "$BASH" "$INSTALL" "$TEST_DIR/prefix"
+    printf 'aaa111\trunning\t%s\n' "$TEST_DIR/first" > "$TEST_DIR/docker-ps"
+    HOME="$TEST_DIR/missing-home" run_install "$TEST_DIR/prefix"
     [[ "$status" -eq 0 ]]
     [[ ! -e "$TEST_DIR/docker-calls" ]]
 }

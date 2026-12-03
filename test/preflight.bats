@@ -33,7 +33,7 @@ load test_helper
 }
 
 @test "a getopt whose -T exits 0 stops build with the getopt error" {
-    create_bsd_getopt
+    create_stub_command getopt 0
     PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --dry-run
     [[ "$status" -eq 1 ]]
     [[ "$output" == *"Error: ralph needs GNU getopt (util-linux); $TEST_DIR/bin/getopt is not."* ]]
@@ -41,7 +41,7 @@ load test_helper
 }
 
 @test "a getopt whose -T exits 0 stops auto with the getopt error" {
-    create_bsd_getopt
+    create_stub_command getopt 0
     PATH="$TEST_DIR/bin:$PATH" run "$RALPH" auto -g "a goal" --dry-run
     [[ "$status" -eq 1 ]]
     [[ "$output" == *"Error: ralph needs GNU getopt (util-linux); $TEST_DIR/bin/getopt is not."* ]]
@@ -56,7 +56,7 @@ load test_helper
 }
 
 @test "version and --help run with a getopt that is not GNU getopt" {
-    create_bsd_getopt
+    create_stub_command getopt 0
     PATH="$TEST_DIR/bin:$PATH" run "$RALPH" version
     [[ "$status" -eq 0 ]]
     PATH="$TEST_DIR/bin:$PATH" run "$RALPH" --help
