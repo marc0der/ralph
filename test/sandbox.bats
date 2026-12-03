@@ -581,7 +581,7 @@ MOCKEOF
     grep -qxF "rm -f abc123 def456" "$DOCKER_CALL_LOG"
 }
 
-@test "sandbox clean removes nothing when no container has the workspace label" {
+@test "sandbox clean removes nothing when no container matches either layout" {
     local mock_bin="$TEST_DIR/mock-bin" docker_log="$TEST_DIR/docker.log"
     mkdir -p "$mock_bin"
     cat > "$mock_bin/docker" << 'MOCKEOF'
