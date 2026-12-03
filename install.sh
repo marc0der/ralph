@@ -59,6 +59,19 @@ roll_back() {
     delete_or_warn "$STAGE_DIR"
 }
 
+refuse_own_checkout() {
+    local dir="$SOURCE_DIR"
+    while :; do
+        if [ "$dir" -ef "$PREFIX/share/ralph" ]; then
+            fail "$PREFIX/share/ralph holds $SOURCE_DIR, the checkout install.sh runs from; run install.sh from a checkout outside it"
+        fi
+        if [ "$dir" = / ]; then
+            return 0
+        fi
+        dir="$(dirname "$dir")"
+    done
+}
+
 warn_off_path() {
     case ":$PATH:" in
         *":$PREFIX/bin:"*) ;;
@@ -245,6 +258,8 @@ fi
 if [ -d "$PREFIX/bin/ralph" ] && [ ! -L "$PREFIX/bin/ralph" ]; then
     fail "$PREFIX/bin/ralph is a directory"
 fi
+
+refuse_own_checkout
 
 mkdir -p "$PREFIX/bin" "$PREFIX/share" || fail "could not create $PREFIX/bin and $PREFIX/share"
 

@@ -366,6 +366,19 @@ seed_legacy() {
     diff -r "$CHECKOUT/share/ralph" "$prefix/share/ralph"
 }
 
+@test "install.sh run from its own checkout at HOME/.local/share/ralph exits 1 and keeps it" {
+    local copy="$HOME/.local/share/ralph" source_dir
+    mkdir -p "$copy"
+    cp -R "$CHECKOUT/bin" "$CHECKOUT/share" "$CHECKOUT/install.sh" "$copy/"
+    echo "mine" > "$copy/notes"
+    source_dir="$(cd -P "$copy" && pwd)"
+    INSTALL="$copy/install.sh" run_install --separate-stderr
+    [[ "$status" -eq 1 ]]
+    grep -qxF "Error: $copy holds $source_dir, the checkout install.sh runs from; run install.sh from a checkout outside it" <<< "$stderr"
+    [[ -f "$copy/notes" && -f "$copy/install.sh" ]]
+    [[ ! -e "$HOME/.local/bin" ]]
+}
+
 @test "a PREFIX/bin off PATH gives the export PATH warning" {
     local prefix="$TEST_DIR/prefix"
     run_install --separate-stderr "$prefix"
