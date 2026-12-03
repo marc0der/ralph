@@ -106,6 +106,71 @@ warn_other_ralph() {
     fi
 }
 
+report_removal() {
+    local path="$1"
+    shift
+    if "$@" "$path"; then
+        echo "Removed: $path"
+    else
+        echo "Warning: could not remove $path" >&2
+    fi
+}
+
+remove_if_empty() {
+    if [ -d "$1" ] && [ -z "$(ls -A "$1")" ]; then
+        report_removal "$1" rmdir
+    fi
+}
+
+is_shipped_config() {
+    case "$(cksum < "$1")" in
+        "2305593592 3000" | "3104724794 5252" | "3522450086 5252" | \
+            "308117053 6007" | "3319235984 6250" | "2987500999 6361")
+            return 0
+            ;;
+    esac
+    return 1
+}
+
+migrate_legacy_config() {
+    if ! path_present "$1"; then
+        return 0
+    fi
+    if is_shipped_config "$1"; then
+        report_removal "$1" rm -f
+    else
+        echo "Kept: $1"
+        echo "ralph no longer reads this file. Put its settings in ./ralph.yaml in each workspace that has none."
+        echo "ralph warns about the file until you delete it."
+    fi
+}
+
+migrate_legacy() {
+    if [ -z "${HOME:-}" ] || [ ! -d "$HOME/.config/ralph" ]; then
+        return 0
+    fi
+    local legacy_dir="$HOME/.config/ralph" name
+    for name in prompts/plan.md prompts/build.md prompts/review.md prompts/retro.md \
+        templates/PROGRESS.md templates/IMPLEMENTATION_PLAN.md \
+        container/Dockerfile container/devcontainer.json skills/commit/SKILL.md; do
+        if path_present "$legacy_dir/$name"; then
+            report_removal "$legacy_dir/$name" rm -f
+        fi
+    done
+    for name in prompts templates container skills/commit skills; do
+        remove_if_empty "$legacy_dir/$name"
+    done
+    for name in prompts templates container skills; do
+        if [ -d "$legacy_dir/$name" ]; then
+            # -H, because a user can link one of these directories elsewhere
+            find -H "$legacy_dir/$name" ! -type d -exec printf 'Kept: %s\n' {} \; ||
+                echo "Warning: could not list $legacy_dir/$name" >&2
+        fi
+    done
+    migrate_legacy_config "$legacy_dir/config.yaml"
+    remove_if_empty "$legacy_dir"
+}
+
 if [ "$#" -gt 1 ]; then
     usage_error "unexpected argument: $2"
 fi
@@ -181,3 +246,5 @@ warn_non_gnu_getopt
 warn_no_mikefarah_yq
 warn_no_devcontainer
 warn_other_ralph
+
+migrate_legacy
