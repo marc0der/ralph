@@ -145,6 +145,28 @@ migrate_legacy_config() {
     fi
 }
 
+list_old_sandboxes() {
+    local listing
+    if [ ! -d "${HOME:-}" ] || ! command -v docker >/dev/null 2>&1; then
+        return 0
+    fi
+    if listing="$(docker ps -a --filter "label=devcontainer.config_file=$HOME/.config/ralph/container/devcontainer.json" \
+        --format '{{.ID}}\t{{.State}}\t{{.Label "devcontainer.local_folder"}}')"; then
+        echo "$listing"
+    else
+        echo "Warning: could not list sandbox containers" >&2
+    fi
+}
+
+report_old_sandboxes() {
+    local id folder
+    while IFS=$'\t' read -r id _ folder; do
+        if [ -n "$id" ]; then
+            echo "Old sandbox container for $folder: run 'ralph sandbox clean' there, or 'docker rm -f $id' if the folder is gone."
+        fi
+    done <<< "$1"
+}
+
 migrate_legacy() {
     if [ -z "${HOME:-}" ] || [ ! -d "$HOME/.config/ralph" ]; then
         return 0
@@ -247,4 +269,6 @@ warn_no_mikefarah_yq
 warn_no_devcontainer
 warn_other_ralph
 
+OLD_SANDBOXES="$(list_old_sandboxes)"
 migrate_legacy
+report_old_sandboxes "$OLD_SANDBOXES"
