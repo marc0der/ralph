@@ -599,16 +599,11 @@ MOCKEOF
     run ! grep -q '^rm' "$docker_log"
 }
 
-@test "sandbox clean removes the old-layout container of this workspace only" {
-    local mock_bin="$TEST_DIR/mock-bin" docker_log="$TEST_DIR/docker.log" docker_table="$TEST_DIR/docker.table"
-    mkdir -p "$mock_bin"
-    local old_config="devcontainer.config_file=$HOME/.config/ralph/container/devcontainer.json"
-    {
-        printf 'new1\tralph.workspace=%s\n' "$PWD"
-        printf 'old1\tdevcontainer.local_folder=%s\t%s\n' "$PWD" "$old_config"
-        printf 'old2\tdevcontainer.local_folder=%s\t%s\n' "$TEST_DIR/other" "$old_config"
-    } > "$docker_table"
-    cat > "$mock_bin/docker" << 'MOCKEOF'
+# Writes a docker stub to $TEST_DIR/mock-bin that logs each call to $DOCKER_CALL_LOG and
+# answers ps with the IDs of the $DOCKER_TABLE rows that carry every --filter label.
+create_label_filtering_docker() {
+    mkdir -p "$TEST_DIR/mock-bin"
+    cat > "$TEST_DIR/mock-bin/docker" << 'MOCKEOF'
 #!/usr/bin/env bash
 case "$1" in
     ps)
@@ -627,10 +622,37 @@ case "$1" in
     rm) printf '%s\n' "$*" >> "$DOCKER_CALL_LOG" ;;
 esac
 MOCKEOF
-    chmod +x "$mock_bin/docker"
-    DOCKER_CALL_LOG="$docker_log" DOCKER_TABLE="$docker_table" PATH="$mock_bin:$PATH" run "$RALPH" sandbox clean
+    chmod +x "$TEST_DIR/mock-bin/docker"
+}
+
+@test "sandbox clean removes the old-layout container of this workspace only" {
+    local docker_log="$TEST_DIR/docker.log" docker_table="$TEST_DIR/docker.table"
+    local old_config="devcontainer.config_file=$HOME/.config/ralph/container/devcontainer.json"
+    local own_config="devcontainer.config_file=$PWD/.devcontainer/devcontainer.json"
+    {
+        printf 'new1\tralph.workspace=%s\n' "$PWD"
+        printf 'old1\tdevcontainer.local_folder=%s\t%s\n' "$PWD" "$old_config"
+        printf 'old2\tdevcontainer.local_folder=%s\t%s\n' "$TEST_DIR/other" "$old_config"
+        printf 'own1\tdevcontainer.local_folder=%s\t%s\n' "$PWD" "$own_config"
+    } > "$docker_table"
+    create_label_filtering_docker
+    DOCKER_CALL_LOG="$docker_log" DOCKER_TABLE="$docker_table" PATH="$TEST_DIR/mock-bin:$PATH" run "$RALPH" sandbox clean
     [[ "$status" -eq 0 ]]
     [[ "$(grep '^rm' "$docker_log")" == "rm -f new1 old1" ]]
+    local old_layout_ps
+    old_layout_ps=$(grep -F "label=devcontainer.local_folder=$PWD" "$docker_log")
+    [[ "$old_layout_ps " == "ps"*" -a "* ]]
+}
+
+@test "sandbox clean removes an old-layout only container of this workspace" {
+    local docker_log="$TEST_DIR/docker.log" docker_table="$TEST_DIR/docker.table"
+    printf 'old1\tdevcontainer.local_folder=%s\tdevcontainer.config_file=%s\n' \
+        "$PWD" "$HOME/.config/ralph/container/devcontainer.json" > "$docker_table"
+    create_label_filtering_docker
+    DOCKER_CALL_LOG="$docker_log" DOCKER_TABLE="$docker_table" PATH="$TEST_DIR/mock-bin:$PATH" run "$RALPH" sandbox clean
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"Removed sandbox container for $PWD"* ]]
+    [[ "$(grep '^rm' "$docker_log")" == "rm -f old1" ]]
 }
 
 # ─── sandbox script copy ────────────────────────────────────────────────────
