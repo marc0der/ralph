@@ -27,7 +27,7 @@ path_present() {
     [ -e "$1" ] || [ -L "$1" ]
 }
 
-delete_staged() {
+delete_or_warn() {
     if [ -n "$1" ]; then
         rm -rf "$1" || echo "Warning: could not delete $1" >&2
     fi
@@ -48,8 +48,8 @@ roll_back() {
         echo "Error: could not restore $PREFIX/share/ralph; the previous files are in $STAGE_DIR/old" >&2
         STAGE_DIR="" # keeps the only copy of the previous files
     fi
-    delete_staged "$STAGED_SCRIPT"
-    delete_staged "$STAGE_DIR"
+    delete_or_warn "$STAGED_SCRIPT"
+    delete_or_warn "$STAGE_DIR"
 }
 
 warn_off_path() {
@@ -265,7 +265,7 @@ mv -f "$STAGED_SCRIPT" "$PREFIX/bin/ralph" || fail "could not write $PREFIX/bin/
 INSTALL_DONE=1
 
 # The install is complete here, so a leftover must not report a failed run
-delete_staged "$STAGE_DIR"
+delete_or_warn "$STAGE_DIR"
 
 # Read, not run: the first bash on PATH may be too old for ralph
 VERSION="$(sed -n 's/^VERSION="\(.*\)"$/\1/p' "$PREFIX/bin/ralph")"
