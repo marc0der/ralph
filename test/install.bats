@@ -564,7 +564,7 @@ seed_legacy() {
 
 @test "a config.yaml from each older past install is removed" {
     local legacy_dir="$HOME/.config/ralph" commit
-    for commit in ef37077 40fcb65 12c1292 8a5bbba 601b0a6; do
+    for commit in ef37077 40fcb65 12c1292 8a5bbba 601b0a6 16dc0c1; do
         mkdir -p "$legacy_dir"
         cp "$CHECKOUT/test/fixtures/config-$commit.yaml" "$legacy_dir/config.yaml"
         run_install "$TEST_DIR/prefix"
