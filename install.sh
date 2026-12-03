@@ -115,3 +115,8 @@ INSTALL_DONE=1
 
 # The install is complete here, so a leftover must not report a failed run
 delete_staged "$STAGE_DIR"
+
+# Read, not run: the first bash on PATH may be too old for ralph
+VERSION="$(sed -n 's/^VERSION="\(.*\)"$/\1/p' "$PREFIX/bin/ralph")"
+echo "Installed ralph $VERSION to $PREFIX/bin/ralph"
+echo "Shipped files: $PREFIX/share/ralph"
