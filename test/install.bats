@@ -124,6 +124,12 @@ seed_legacy() {
     cmp ralph.yaml "$CHECKOUT/share/ralph/templates/config.yaml"
 }
 
+@test "install detail: bin/ralph gets mode 755" {
+    run_install "$TEST_DIR/prefix"
+    [[ "$status" -eq 0 ]]
+    [[ "$(ls -l "$TEST_DIR/prefix/bin/ralph")" == "-rwxr-xr-x"* ]]
+}
+
 @test "with no argument install.sh installs to HOME/.local" {
     run_install
     [[ "$status" -eq 0 ]]
@@ -203,6 +209,12 @@ seed_legacy() {
     [[ -x "$TEST_DIR/work/relative/prefix/bin/ralph" ]]
     diff -r "$CHECKOUT/share/ralph" "$TEST_DIR/work/relative/prefix/share/ralph"
     grep -qxF "Shipped files: $PWD/relative/prefix/share/ralph" <<< "$output"
+}
+
+@test "install detail: a PREFIX with a trailing slash names paths without a double slash" {
+    run_install "$TEST_DIR/prefix/"
+    [[ "$status" -eq 0 ]]
+    assert_success_lines "$TEST_DIR/prefix" "$output"
 }
 
 @test "option variable RALPH_BIN_DIR is ignored with a warning" {
@@ -530,10 +542,13 @@ seed_legacy() {
         [[ "$status" -eq 0 ]]
         grep -qxF "$YQ_WARNING" <<< "$stderr"
     done
-    create_fake_yq "yq (https://github.com/mikefarah/yq/) version v4.44.3"
-    PATH="$TEST_DIR/bin:$PATH" run_install --separate-stderr "$TEST_DIR/prefix"
-    [[ "$status" -eq 0 ]]
-    [[ "$stderr" != *"$YQ_WARNING"* ]]
+    for version_line in "yq (https://github.com/mikefarah/yq/) version v4.44.3" \
+        "yq (https://github.com/mikefarah/yq/) version 4.30.8"; do
+        create_fake_yq "$version_line"
+        PATH="$TEST_DIR/bin:$PATH" run_install --separate-stderr "$TEST_DIR/prefix"
+        [[ "$status" -eq 0 ]]
+        [[ "$stderr" != *"$YQ_WARNING"* ]]
+    done
 }
 
 @test "a missing devcontainer CLI warns that ralph sandbox needs it" {
@@ -617,6 +632,20 @@ seed_legacy() {
     [[ "$(cat "$legacy_dir/prompts/mine.md")" == "mine" ]]
     [[ ! -e "$legacy_dir/prompts/plan.md" ]]
     grep -qxF "Kept: $legacy_dir/prompts/mine.md" <<< "$output"
+}
+
+@test "install detail: extra files in templates, container and skills each get a Kept line" {
+    local legacy_dir="$HOME/.config/ralph" name
+    seed_legacy
+    mkdir -p "$legacy_dir/skills/other"
+    for name in templates/mine.md container/mine.json skills/other/SKILL.md; do
+        echo "mine" > "$legacy_dir/$name"
+    done
+    run_install "$TEST_DIR/prefix"
+    [[ "$status" -eq 0 ]]
+    for name in templates/mine.md container/mine.json skills/other/SKILL.md; do
+        grep -qxF "Kept: $legacy_dir/$name" <<< "$output"
+    done
 }
 
 @test "a config.yaml from each older past install is removed" {
