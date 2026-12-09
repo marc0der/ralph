@@ -56,6 +56,7 @@ CARD_OFF=""
 RALPH_PLAN_ARMED=false
 RALPH_PLAN_PASS=0
 RALPH_PLAN_STATE_BEFORE=""
+RALPH_PLAN_DELETIONS_BEFORE=""
 RALPH_PLAN_PROMPT_FILE=""
 
 # The retro pass in flight and its out-of-tree learnings backup, script-scoped
@@ -1251,11 +1252,21 @@ cycle_changed_files() {
     } | LC_ALL=C sort -u
 }
 
+# Print "<repo><TAB><path>" for each deleted spec.
+spec_deletions() {
+    local repo sha
+    while read -r repo sha; do
+        git -C "$repo" status --porcelain --no-renames -- specs 2>/dev/null \
+            | REPO="$repo" awk 'substr($0, 1, 1) == "D" || substr($0, 2, 1) == "D" {
+                print ENVIRON["REPO"] "\t" substr($0, 4) }' || true
+    done < <(repo_state)
+}
+
 # Fail a plan pass that moved a HEAD or deleted a spec; see
-# specs/017-plan-commits-specs.md.
+# specs/031-branch-phase.md §3.
 check_plan_pass() {
-    local iteration="$1" state_before="$2" state_after="$3" prompt_file="$4"
-    local repo sha path changed
+    local iteration="$1" state_before="$2" state_after="$3" prompt_file="$4" deletions_before="$5"
+    local repo path changed
     changed=$(first_changed_line "$state_before" "$state_after")
     if [[ -n "$changed" ]]; then
         echo "Error: plan pass $iteration committed in ${changed% *}; plan may not commit, Ralph commits its spec changes." >&2
@@ -1264,14 +1275,12 @@ check_plan_pass() {
         fi
         return 1
     fi
-    while read -r repo sha; do
-        path=$(git -C "$repo" status --porcelain --no-renames -- specs 2>/dev/null \
-            | awk 'substr($0, 1, 1) == "D" || substr($0, 2, 1) == "D" { print substr($0, 4); exit }')
-        if [[ -n "$path" ]]; then
-            echo "Error: plan pass $iteration deleted $path in $repo; plan may not delete or move a spec." >&2
-            return 1
-        fi
-    done <<< "$state_after"
+    while IFS=$'\t' read -r repo path; do
+        [[ -n "$path" ]] || continue
+        grep -qxF -- "$repo"$'\t'"$path" <<< "$deletions_before" && continue
+        echo "Error: plan pass $iteration deleted $path in $repo; plan may not delete or move a spec." >&2
+        return 1
+    done < <(spec_deletions)
 }
 
 # Commit the planner's spec changes, one commit per repository, and bump the
@@ -1321,7 +1330,8 @@ commit_plan_specs() {
 finish_plan_run() {
     [[ "$RALPH_PLAN_ARMED" == "true" ]] || return 0
     RALPH_PLAN_ARMED=false
-    check_plan_pass "$RALPH_PLAN_PASS" "$RALPH_PLAN_STATE_BEFORE" "$(repo_state)" "$RALPH_PLAN_PROMPT_FILE" || exit 1
+    check_plan_pass "$RALPH_PLAN_PASS" "$RALPH_PLAN_STATE_BEFORE" "$(repo_state)" "$RALPH_PLAN_PROMPT_FILE" \
+        "$RALPH_PLAN_DELETIONS_BEFORE" || exit 1
 }
 
 # Print the first line that only one of two listings holds, or nothing.
@@ -2556,6 +2566,7 @@ cmd_loop() {
         if [[ "$mode" == "plan" ]] && ! $dry_run; then
             RALPH_PLAN_PASS=$iteration
             RALPH_PLAN_STATE_BEFORE=$state_before
+            RALPH_PLAN_DELETIONS_BEFORE=$(spec_deletions)
             RALPH_PLAN_PROMPT_FILE=$prompt_file
             RALPH_PLAN_ARMED=true
         fi
@@ -2940,7 +2951,8 @@ cmd_loop() {
             fi
 
             if [[ "$mode" == "plan" ]]; then
-                if ! check_plan_pass "$iteration" "$state_before" "$state_after" "$prompt_file"; then
+                if ! check_plan_pass "$iteration" "$state_before" "$state_after" "$prompt_file" \
+                    "$RALPH_PLAN_DELETIONS_BEFORE"; then
                     RALPH_PLAN_ARMED=false
                     exit 1
                 fi

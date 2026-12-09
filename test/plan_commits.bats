@@ -181,6 +181,74 @@ git -C source/empty add -- specs/x.md && git -C source/empty commit -q -m "docs(
     [[ "$output" == *"Error: plan pass 1 deleted specs/x.md in ./source/svc; plan may not delete or move a spec."* ]]
 }
 
+@test "plan passes over a spec deletion that exists before the run" {
+    "$RALPH" init
+    seed_committed_spec
+    rm -- specs/existing.md
+    create_scripted_backend
+
+    run_plan --skip-push
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"Error: plan pass"* ]]
+}
+
+@test "a pass that deletes a second spec fails over an earlier deletion" {
+    "$RALPH" init
+    seed_committed_spec
+    echo "# Second" > specs/second.md
+    git add -- specs/second.md
+    git commit -q -m "docs(specs): add second"
+    rm -- specs/existing.md
+    create_scripted_backend
+    on_iteration 1 'rm -- specs/second.md'
+
+    run_plan --skip-push
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"Error: plan pass 1 deleted specs/second.md in .; plan may not delete or move a spec."* ]]
+    [[ "$output" != *"deleted specs/existing.md"* ]]
+}
+
+@test "an earlier deletion does not excuse the same path in another repository" {
+    "$RALPH" init
+    seed_committed_spec
+    nested_repo source/svc
+    mkdir -p source/svc/specs
+    echo "# Svc" > source/svc/specs/existing.md
+    git -C source/svc add -- specs/existing.md
+    git -C source/svc commit -q -m "docs(specs): add svc spec"
+    rm -- specs/existing.md
+    create_scripted_backend
+    on_iteration 1 'rm -- source/svc/specs/existing.md'
+
+    run_plan --skip-push
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"Error: plan pass 1 deleted specs/existing.md in ./source/svc; plan may not delete or move a spec."* ]]
+}
+
+@test "a failed backend over an earlier spec deletion does not fail the guard" {
+    "$RALPH" init
+    seed_committed_spec
+    rm -- specs/existing.md
+    create_scripted_backend
+    on_iteration 1 'exit 3'
+
+    run_plan --skip-push
+    [ "$status" -ne 0 ]
+    [ -e "$TEST_DIR/call_count" ]
+    [[ "$output" != *"Error: plan pass"* ]]
+}
+
+@test "plan runs beside a nested repository that git cannot read" {
+    "$RALPH" init
+    mkdir -p vendor/broken
+    echo "gitdir: /nonexistent" > vendor/broken/.git
+    create_scripted_backend
+
+    run_plan --skip-push
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"Completed 1 iteration"* ]]
+}
+
 @test "a pass that creates and edits specs leaves them uncommitted" {
     "$RALPH" init
     seed_committed_spec
