@@ -258,7 +258,7 @@ MOCK
 @test "plan iteration that edits the plan records noop=false" {
     "$RALPH" init
     mkdir -p "$TEST_DIR/bin"
-    # Plan mode commits only specs, so the noop flag must come from the plan
+    # Plan mode commits nothing, so the noop flag must come from the plan
     # fingerprint rather than from HEAD.
     cat > "$TEST_DIR/bin/claude" <<'MOCK'
 #!/usr/bin/env bash

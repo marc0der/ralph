@@ -123,7 +123,7 @@ Rationale, evidence, measurements, dated observations, build logs, status report
 ## Phase 4: Spec changes
 
 - You may create a spec and edit a spec. Never delete, rename or move a spec.
-- Never run `git add`, `git commit`, or any other command that changes the index or moves `HEAD`. Ralph commits your spec changes when the run ends.
+- Never run `git add`, `git commit`, or any other command that changes the index or moves `HEAD`. Ralph commits your spec changes before the first build pass.
 
 ## Language
 

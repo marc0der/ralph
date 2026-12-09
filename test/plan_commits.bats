@@ -181,16 +181,19 @@ git -C source/empty add -- specs/x.md && git -C source/empty commit -q -m "docs(
     [[ "$output" == *"Error: plan pass 1 deleted specs/x.md in ./source/svc; plan may not delete or move a spec."* ]]
 }
 
-@test "a pass that creates and edits specs without committing passes" {
+@test "a pass that creates and edits specs leaves them uncommitted" {
     "$RALPH" init
     seed_committed_spec
+    local before
+    before=$(commit_count)
     create_scripted_backend
     on_iteration 1 'echo "edit" >> specs/existing.md && echo "# New" > specs/new.md'
 
     run_plan --skip-push
     [ "$status" -eq 0 ]
     [[ "$output" != *"Error: plan pass"* ]]
-    [[ "$(git log -1 --format=%s)" == "docs(specs): record plan decisions" ]]
+    [ "$(commit_count)" -eq "$before" ]
+    [ "$(git status --porcelain -- specs)" == "$(printf ' M specs/existing.md\n?? specs/new.md')" ]
 }
 
 @test "a pass that commits nothing passes" {
@@ -201,51 +204,6 @@ git -C source/empty add -- specs/x.md && git -C source/empty commit -q -m "docs(
     [ "$status" -eq 0 ]
     [[ "$output" != *"Error: plan pass"* ]]
     [[ "$output" == *"Completed 1 iteration"* ]]
-}
-
-@test "a run that adds and edits specs ends with one record plan decisions commit" {
-    "$RALPH" init
-    mkdir -p specs/features
-    echo "# Foo" > specs/features/03-foo.md
-    git add -- specs/features/03-foo.md
-    git commit -q -m "docs(specs): add foo"
-    local before
-    before=$(commit_count)
-    create_scripted_backend
-    on_iteration 1 'echo "# New" > specs/new.md && echo "decision" >> specs/features/03-foo.md'
-
-    run_plan --skip-push
-    [ "$status" -eq 0 ]
-    [ "$(commit_count)" -eq $((before + 1)) ]
-    [[ "$(git log -1 --format=%s)" == "docs(specs): record plan decisions" ]]
-    [[ "$(git log -1 --format=%b)" == *"- M specs/features/03-foo.md"* ]]
-    [[ "$(git log -1 --format=%b)" == *"- A specs/new.md"* ]]
-    [ -z "$(git status --porcelain -- specs)" ]
-}
-
-@test "a run whose two passes change specs makes one commit" {
-    "$RALPH" init
-    local before
-    before=$(commit_count)
-    create_scripted_backend
-    on_iteration 1 'mkdir -p specs && echo "# One" > specs/one.md'
-    on_iteration 2 'echo "# Two" > specs/two.md'
-
-    run_plan --skip-push
-    [ "$status" -eq 0 ]
-    [[ "$output" == *"Completed 3 iterations"* ]]
-    [ "$(commit_count)" -eq $((before + 1)) ]
-    [ "$(git log -1 --format=%b)" == "$(printf -- '- A specs/one.md\n- A specs/two.md')" ]
-}
-
-@test "a run with more than three spec changes lists two and the rest as a count" {
-    "$RALPH" init
-    create_scripted_backend
-    on_iteration 1 'mkdir -p specs && touch specs/a.md specs/b.md specs/c.md specs/d.md specs/e.md'
-
-    run_plan --skip-push
-    [ "$status" -eq 0 ]
-    [ "$(git log -1 --format=%b)" == "$(printf -- '- A specs/a.md\n- A specs/b.md\n- and 3 more')" ]
 }
 
 @test "a run that changes no spec makes no commit" {
@@ -260,91 +218,41 @@ git -C source/empty add -- specs/x.md && git -C source/empty commit -q -m "docs(
     [ "$(commit_count)" -eq "$before" ]
 }
 
-@test "a run commits a nested submodule spec and bumps its gitlink" {
+@test "a pass that edits a nested submodule spec moves no HEAD" {
     "$RALPH" init
     init_repo source/svc
     git -c advice.addEmbeddedRepo=false add -- source/svc
     git commit -q -m "chore: add source/svc"
-    local before nested_before
-    before=$(commit_count)
-    nested_before=$(commit_count source/svc)
+    local head nested_head
+    head=$(git rev-parse HEAD)
+    nested_head=$(git -C source/svc rev-parse HEAD)
     create_scripted_backend
     on_iteration 1 'mkdir -p source/svc/specs && echo "# Svc" > source/svc/specs/x.md'
 
     run_plan --skip-push
     [ "$status" -eq 0 ]
-    [ "$(commit_count source/svc)" -eq $((nested_before + 1)) ]
-    [[ "$(git -C source/svc log -1 --format=%s)" == "docs(specs): record plan decisions" ]]
-    [[ "$(git -C source/svc log -1 --format=%b)" == "- A specs/x.md" ]]
-    [ "$(commit_count)" -eq $((before + 1)) ]
-    [[ "$(git log -1 --format=%s)" == "chore: bump source/svc to $(git -C source/svc rev-parse --short HEAD)" ]]
-    [ -z "$(git status --porcelain -- source/svc)" ]
+    [ "$(git rev-parse HEAD)" == "$head" ]
+    [ "$(git -C source/svc rev-parse HEAD)" == "$nested_head" ]
+    [ "$(git -C source/svc status --porcelain --untracked-files=all -- specs)" == "?? specs/x.md" ]
 }
 
-@test "a run commits a spec in an ignored nested clone without a bump" {
-    "$RALPH" init
-    init_repo source/svc
-    echo "source/" >> .gitignore
-    git add -- .gitignore
-    git commit -q -m "chore: ignore source"
-    local before
-    before=$(commit_count)
-    create_scripted_backend
-    on_iteration 1 'mkdir -p source/svc/specs && echo "# Svc" > source/svc/specs/x.md'
-
-    run_plan --skip-push
-    [ "$status" -eq 0 ]
-    [[ "$(git -C source/svc log -1 --format=%s)" == "docs(specs): record plan decisions" ]]
-    [ "$(commit_count)" -eq "$before" ]
-    [ "$(git log --format=%s | grep -c '^chore: bump')" -eq 0 ]
-}
-
-@test "a run with an origin commits its spec change and pushes nothing" {
+@test "a run with an origin leaves its spec change uncommitted and pushes nothing" {
     "$RALPH" init
     add_bare_origin
+    local before
+    before=$(commit_count)
     create_scripted_backend
     on_iteration 1 'mkdir -p specs && echo "# New" > specs/new.md'
 
     run_plan
     [ "$status" -eq 0 ]
-    [[ "$(git log -1 --format=%s)" == "docs(specs): record plan decisions" ]]
+    [ "$(commit_count)" -eq "$before" ]
+    [ -n "$(git status --porcelain -- specs)" ]
     [[ "$output" != *"No upstream branch found"* ]]
     [ -z "$(git ls-remote origin)" ]
 }
 
-@test "a run leaves a staged file outside specs/ uncommitted" {
-    "$RALPH" init
-    echo "readme" > README.md
-    git add -- README.md
-    git commit -q -m "docs: add readme"
-    create_scripted_backend
-    on_iteration 1 'mkdir -p specs && echo "# New" > specs/new.md &&
-echo "edit" >> README.md && git add -- README.md'
-
-    run_plan --skip-push
-    [ "$status" -eq 0 ]
-    [[ "$(git log -1 --format=%s)" == "docs(specs): record plan decisions" ]]
-    [ "$(git show --name-only --format= HEAD)" == "specs/new.md" ]
-    [ "$(git status --porcelain -- README.md)" == "M  README.md" ]
-}
-
-@test "a failing spec commit exits 1 and leaves specs/ dirty" {
-    "$RALPH" init
-    printf '#!/bin/sh\necho "hook says no" >&2\nexit 1\n' > .git/hooks/pre-commit
-    chmod +x .git/hooks/pre-commit
-    local before
-    before=$(commit_count)
-    create_scripted_backend
-    on_iteration 1 'mkdir -p specs && echo "# New" > specs/new.md'
-
-    run_plan --skip-push
-    [ "$status" -eq 1 ]
-    [[ "$output" == *"hook says no"* ]]
-    [ "$(commit_count)" -eq "$before" ]
-    [ -n "$(git status --porcelain -- specs)" ]
-}
-
-@test "a backend that fails after editing a spec still commits it" {
+@test "a backend that fails after editing a spec leaves it uncommitted" {
     "$RALPH" init
     local before
     before=$(commit_count)
@@ -353,9 +261,8 @@ echo "edit" >> README.md && git add -- README.md'
 
     run_plan --skip-push
     [ "$status" -ne 0 ]
-    [ "$(commit_count)" -eq $((before + 1)) ]
-    [[ "$(git log -1 --format=%s)" == "docs(specs): record plan decisions" ]]
-    [ -z "$(git status --porcelain -- specs)" ]
+    [ "$(commit_count)" -eq "$before" ]
+    [ -n "$(git status --porcelain -- specs)" ]
 }
 
 @test "a backend that fails after committing commits nothing of its own" {
@@ -372,12 +279,12 @@ echo "# Edit" >> specs/new.md && exit 1'
     [ -n "$(git status --porcelain -- specs)" ]
 }
 
-@test "a plan run interrupted after editing a spec commits it" {
-    "$RALPH" init
-    local before pid status_code=0 waited=0
-    before=$(commit_count)
+# Run a plan whose first pass runs snippet $1, and send SIGTERM while that pass
+# is in flight. Leaves the exit code in status_code and the output in $TEST_DIR/out.
+interrupt_plan() {
+    local pid waited=0
     create_scripted_backend
-    on_iteration 1 "mkdir -p specs && echo '# New' > specs/new.md && touch '$TEST_DIR/edited' && sleep 1"
+    on_iteration 1 "$1 && touch '$TEST_DIR/edited' && sleep 1"
 
     PATH="$TEST_DIR/bin:$PATH" "$RALPH" plan -g "the goal" --skip-push > "$TEST_DIR/out" 2>&1 &
     pid=$!
@@ -386,13 +293,36 @@ echo "# Edit" >> specs/new.md && exit 1'
         waited=$((waited + 1))
     done
     kill -TERM "$pid"
+    status_code=0
     wait "$pid" || status_code=$?
+}
+
+@test "a plan run interrupted after editing a spec leaves it uncommitted" {
+    "$RALPH" init
+    local before status_code
+    before=$(commit_count)
+
+    interrupt_plan "mkdir -p specs && echo '# New' > specs/new.md"
 
     [ "$status_code" -eq 130 ]
     grep -q "Interrupted at iteration 1" "$TEST_DIR/out"
-    [ "$(commit_count)" -eq $((before + 1)) ]
-    [[ "$(git log -1 --format=%s)" == "docs(specs): record plan decisions" ]]
-    [ -z "$(git status --porcelain -- specs)" ]
+    [ "$(commit_count)" -eq "$before" ]
+    [ -n "$(git status --porcelain -- specs)" ]
+}
+
+@test "a plan run interrupted after deleting a spec still fails the guard" {
+    "$RALPH" init
+    seed_committed_spec
+    local status_code
+
+    interrupt_plan "rm -- specs/existing.md"
+
+    [ "$status_code" -eq 1 ]
+    grep -qF "Error: plan pass 1 deleted specs/existing.md in .; plan may not delete or move a spec." "$TEST_DIR/out"
+}
+
+@test "the plan prompt says Ralph commits spec changes before the first build pass" {
+    grep -qF "Ralph commits your spec changes before the first build pass." "$BATS_TEST_DIRNAME/../prompts/plan.md"
 }
 
 run_build() {

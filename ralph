@@ -51,8 +51,8 @@ CARD_BOLD=""
 CARD_LABEL=""
 CARD_OFF=""
 
-# The plan pass in flight, script-scoped so the EXIT trap can guard and commit
-# it after a backend failure or an interrupt; see specs/017-plan-commits-specs.md.
+# The plan pass in flight, script-scoped so the EXIT trap can guard it after a
+# backend failure or an interrupt; see specs/031-branch-phase.md §3.
 RALPH_PLAN_ARMED=false
 RALPH_PLAN_PASS=0
 RALPH_PLAN_STATE_BEFORE=""
@@ -1090,8 +1090,8 @@ require_fresh_cycle() {
     fi
 }
 
-# Refuse to plan over the operator's spec edits, because Ralph commits the
-# planner's spec changes when the run ends; see specs/017-plan-commits-specs.md.
+# Refuse to plan over the operator's spec edits, because build would commit them
+# as plan decisions; see specs/017-plan-commits-specs.md.
 require_clean_specs() {
     local repo
     if repo=$(have_dirty_specs); then
@@ -1166,9 +1166,9 @@ calculate_build_iterations() {
     echo $(( (count * (100 + headroom_pct) + 99) / 100 ))
 }
 
-# Modes whose commits cannot measure their progress — plan commits nothing and
-# Ralph commits its specs at run end, review never commits — so they snapshot
-# the plan fingerprint instead, for both convergence and the metrics noop flag.
+# Modes whose commits cannot measure their progress — plan and review commit
+# nothing — so they snapshot the plan fingerprint instead, for both convergence
+# and the metrics noop flag.
 # One predicate, so a fourth such mode cannot be wired into two sites of three.
 mode_converges_on_plan() {
     case "$1" in
@@ -1183,8 +1183,8 @@ convergence_message() {
 }
 
 # Fingerprint the artifacts a plan iteration is allowed to change.
-# It reads the working tree, so Ralph's end-of-run spec commit never affects
-# it. A pass that leaves this hash unchanged has converged.
+# It reads the working tree, so uncommitted changes count. A pass that leaves
+# this hash unchanged has converged.
 plan_state_hash() {
     {
         if [[ -f "IMPLEMENTATION_PLAN.md" ]]; then
@@ -1358,13 +1358,12 @@ commit_plan_specs() {
     done <<< "$repos"
 }
 
-# Guard the last plan pass and commit the run's spec changes, once, on every
-# end of a started plan run; see specs/017-plan-commits-specs.md.
+# Guard the last plan pass, once, on every end of a started plan run; see
+# specs/031-branch-phase.md §3.
 finish_plan_run() {
     [[ "$RALPH_PLAN_ARMED" == "true" ]] || return 0
     RALPH_PLAN_ARMED=false
     check_plan_pass "$RALPH_PLAN_PASS" "$RALPH_PLAN_STATE_BEFORE" "$(repo_state)" "$RALPH_PLAN_PROMPT_FILE" || exit 1
-    commit_plan_specs || exit 1
 }
 
 # Print the first line that only one of two listings holds, or nothing.
@@ -2342,7 +2341,7 @@ cmd_loop() {
 
     # Hard stops, checked unconditionally: a plan with no goal has nothing to
     # plan against, a plan over a stale cycle base would widen the next
-    # review, a plan over a dirty specs/ would commit the operator's edits,
+    # review, a plan over a dirty specs/ would mix in the operator's edits,
     # a build with no open item has no work to pick up, a build over a dirty
     # specs/ on a detached HEAD has no branch to commit it to, a review
     # with no shipped item has nothing to audit, and neither '-n' nor
@@ -3033,11 +3032,10 @@ cmd_loop() {
         # Early exit. Build mode watches every git repository beneath the
         # workspace and stops after noop_patience noops; -n or the section's
         # iterations disables the exit.
-        # Plan commits nothing, and Ralph commits its specs only when the run
-        # ends, so it watches the plan artifacts instead. A pass that changes nothing has
-        # converged, and there is no second-chance iteration to wait for: -n caps
-        # such a run but never disables the check. Review runs one pass, so it
-        # has no early exit.
+        # Plan commits nothing, so it watches the plan artifacts instead. A pass
+        # that changes nothing has converged, and there is no second-chance
+        # iteration to wait for: -n caps such a run but never disables the
+        # check. Review runs one pass, so it has no early exit.
         if ! $dry_run && [[ "$mode" != "review" && "$mode" != "retro" ]]; then
             if mode_converges_on_plan "$mode"; then
                 if [[ "$plan_state_before" == "$plan_state_after" ]]; then
