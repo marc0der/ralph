@@ -1058,6 +1058,18 @@ have_detached_spec_repo() {
     return 1
 }
 
+# Print the first repository with a dirty specs/ whose HEAD is detached.
+have_detached_dirty_spec_repo() {
+    local repo
+    while read -r repo; do
+        if ! git -C "$repo" symbolic-ref -q HEAD >/dev/null 2>&1; then
+            echo "$repo"
+            return 0
+        fi
+    done < <(dirty_spec_repos)
+    return 1
+}
+
 # Refuse to start a build against a plan with nothing left to do.
 # This is a hard stop, not an iteration heuristic: it runs beside
 # require_init_artifacts so '-n' cannot bypass it.
@@ -1095,6 +1107,17 @@ require_attached_spec_repos() {
     if repo=$(have_detached_spec_repo); then
         echo "Error: $repo is on a detached HEAD." >&2
         echo "Check out a branch before running 'ralph plan'; plan commits its spec changes there." >&2
+        exit 1
+    fi
+}
+
+# Build and fix commit dirty specs/ before their first pass; see
+# specs/031-branch-phase.md §3.
+require_attached_dirty_spec_repos() {
+    local section="$1" repo
+    if repo=$(have_detached_dirty_spec_repo); then
+        echo "Error: $repo is on a detached HEAD." >&2
+        echo "Check out a branch before running 'ralph $section'; build commits the plan's spec changes there." >&2
         exit 1
     fi
 }
@@ -2320,7 +2343,8 @@ cmd_loop() {
     # Hard stops, checked unconditionally: a plan with no goal has nothing to
     # plan against, a plan over a stale cycle base would widen the next
     # review, a plan over a dirty specs/ would commit the operator's edits,
-    # a build with no open item has no work to pick up, a review
+    # a build with no open item has no work to pick up, a build over a dirty
+    # specs/ on a detached HEAD has no branch to commit it to, a review
     # with no shipped item has nothing to audit, and neither '-n' nor
     # '--dry-run' may turn any of them into a run of empty iterations.
     if [[ "$mode" == "plan" ]]; then
@@ -2336,6 +2360,7 @@ cmd_loop() {
         require_attached_spec_repos
     elif [[ "$mode" == "build" ]]; then
         require_open_items
+        require_attached_dirty_spec_repos "$section"
     elif [[ "$mode" == "review" ]]; then
         require_review_preconditions
     elif [[ "$mode" == "retro" ]]; then
@@ -3359,11 +3384,12 @@ cmd_auto() {
 
         # Guards read the plan as it stands on disk right now, never a decision
         # made earlier in the run. build (4) and fix (6) need both artifacts and an
-        # open item; review (5) needs both artifacts, a shipped item, no open
-        # item, and a cycle base. The guards mirror the hard stops in
-        # require_open_items and require_review_preconditions, so auto never
-        # starts a child that exits 1 on a gate. A guarded-out phase is
-        # skipped, not an abort. Plan (3) mirrors require_fresh_cycle as a
+        # open item, and refuse a dirty specs/ on a detached HEAD; review (5)
+        # needs both artifacts, a shipped item, no open item, and a cycle base.
+        # The guards mirror the hard stops in require_open_items,
+        # require_attached_dirty_spec_repos and require_review_preconditions, so
+        # auto never starts a child that exits 1 on a gate. A guarded-out phase
+        # is skipped, not an abort. Plan (3) mirrors require_fresh_cycle as a
         # refusal instead: only --resume can reach it over a stale base. It
         # also mirrors require_clean_specs and require_attached_spec_repos, and
         # records the state file so --resume continues once the operator has
@@ -3399,6 +3425,15 @@ cmd_auto() {
                     phase_state[phase_num]="skipped — no plan artifacts"; continue
                 elif ! have_open_items; then
                     phase_state[phase_num]="skipped — no open items"; continue
+                fi
+                local detached_dirty_repo
+                if detached_dirty_repo=$(have_detached_dirty_spec_repo); then
+                    phase_state[phase_num]="refused — $detached_dirty_repo is on a detached HEAD"
+                    write_auto_state "$phase_num" "$phase" 1 "${run_dir:-$recorded_run}"
+                    echo "Error: $detached_dirty_repo is on a detached HEAD." >&2
+                    echo "Check out a branch, then run 'ralph auto --resume'." >&2
+                    auto_report
+                    exit 1
                 fi ;;
             5)
                 if [[ ! -f IMPLEMENTATION_PLAN.md || ! -f PROGRESS.md ]]; then

@@ -35,6 +35,20 @@ assert_plan_refuses_detached_head() {
     [[ "$(git status --porcelain --untracked-files=all)" == "$before" ]]
 }
 
+# Run command $1 and assert it fails on the detached, dirty repository $2 without touching the tree.
+assert_refuses_detached_dirty_specs() {
+    local command=$1 repo=$2
+    shift 2
+    local before
+    before=$(git status --porcelain --untracked-files=all)
+    run "$RALPH" "$command" "$@"
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"Error: $repo is on a detached HEAD."* ]]
+    [[ "$output" == *"Check out a branch before running 'ralph $command'; build commits the plan's spec changes there."* ]]
+    [[ ! -e .ralph/cycle-base ]]
+    [[ "$(git status --porcelain --untracked-files=all)" == "$before" ]]
+}
+
 # Create a committed nested repository at source/svc, ignored by the workspace.
 create_nested_repo() {
     echo "source/" > .gitignore
@@ -398,6 +412,59 @@ create_nested_repo() {
     commit_spec
     git checkout --quiet --detach
     assert_plan_refuses_detached_head . -n 1
+}
+
+@test "build fails on a dirty specs/ on a detached HEAD" {
+    "$RALPH" init
+    seed_open_item
+    commit_spec
+    git checkout --quiet --detach
+    echo "draft" > specs/new.md
+    assert_refuses_detached_dirty_specs build .
+}
+
+@test "fix fails on a dirty specs/ on a detached HEAD" {
+    "$RALPH" init
+    seed_open_item
+    commit_spec
+    git checkout --quiet --detach
+    echo "draft" > specs/new.md
+    assert_refuses_detached_dirty_specs fix .
+}
+
+@test "build --dry-run fails on a dirty specs/ on a detached HEAD" {
+    "$RALPH" init
+    seed_open_item
+    commit_spec
+    git checkout --quiet --detach
+    echo "draft" > specs/new.md
+    assert_refuses_detached_dirty_specs build . --dry-run
+    [[ "$output" != *"[dry-run]"* ]]
+}
+
+@test "build names a detached nested repository behind an attached dirty one" {
+    "$RALPH" init
+    seed_open_item
+    create_nested_repo
+    git -C source/svc checkout --quiet --detach
+    mkdir -p specs source/svc/specs
+    echo "draft" > specs/new.md
+    echo "draft" > source/svc/specs/new.md
+    assert_refuses_detached_dirty_specs build ./source/svc
+}
+
+@test "build and fix run on a detached HEAD with a clean specs/" {
+    "$RALPH" init
+    seed_open_item
+    commit_spec
+    git checkout --quiet --detach
+    local command
+    for command in build fix; do
+        run "$RALPH" "$command" --dry-run
+        [[ "$status" -eq 0 ]]
+        [[ "$output" != *"is on a detached HEAD"* ]]
+        [[ "$output" == *"[dry-run] Would run"* ]]
+    done
 }
 
 @test "build rejects a goal" {

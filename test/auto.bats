@@ -26,6 +26,32 @@ seed_resume_state() {
     printf 'phase=%s\nphase_name=x\nchild_exit=1\nfailed_at=x\n' "$phase" > .ralph/auto-state
 }
 
+# Seed a resume at phase $1 over a detached workspace whose specs/ is dirty,
+# with one plan item of marker $2.
+seed_detached_dirty_resume() {
+    create_committing_backend
+    seed_resume_state "$1"
+    echo "- [$2] **item**" >> IMPLEMENTATION_PLAN.md
+    git add -A -- .; git commit -q -m seed
+    git checkout -q --detach
+    mkdir -p specs
+    echo "draft" > specs/x.md
+}
+
+# Resume at phase $1, named $2, and assert it refuses without running the child.
+assert_resume_refuses_detached_dirty_specs() {
+    local phase=$1 name=$2
+    seed_detached_dirty_resume "$phase" " "
+    run_auto --resume --skip-push --no-metrics
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"Error: . is on a detached HEAD."* ]]
+    [[ "$output" == *"Check out a branch, then run 'ralph auto --resume'."* ]]
+    [[ "$output" == *"$phase $name refused — . is on a detached HEAD"* ]]
+    [[ "$(git log -1 --format=%s)" == "seed" ]]
+    grep -q "^phase=$phase\$" .ralph/auto-state
+    grep -q '^child_exit=1$' .ralph/auto-state
+}
+
 # --- CLI acceptance, help, guard, -n rejection ------------------------------
 
 @test "auto --help lists the mode and its options" {
@@ -457,6 +483,21 @@ seed_resume_state() {
     MOCK_REVIEW_NOOP=1 PATH="$TEST_DIR/bin:$PATH" DEVCONTAINER=true run "$RALPH" auto --resume --skip-push --no-metrics -g "the goal"
     [[ "$status" -eq 0 ]]
     grep -q 'mock-planned-item' IMPLEMENTATION_PLAN.md
+}
+
+@test "--resume refuses build over a dirty specs/ on a detached HEAD" {
+    assert_resume_refuses_detached_dirty_specs 4 "build    "
+}
+
+@test "--resume refuses fix over a dirty specs/ on a detached HEAD" {
+    assert_resume_refuses_detached_dirty_specs 6 "fix      "
+}
+
+@test "--resume skips build with no open item over a detached dirty specs/" {
+    seed_detached_dirty_resume 4 x
+    run_auto --resume --skip-push --no-metrics
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"4 build     skipped — no open items"* ]]
 }
 
 @test "--resume prints the recorded phase, child exit and manual-repair notice" {
