@@ -394,3 +394,168 @@ echo "# Edit" >> specs/new.md && exit 1'
     [[ "$(git log -1 --format=%s)" == "docs(specs): record plan decisions" ]]
     [ -z "$(git status --porcelain -- specs)" ]
 }
+
+run_build() {
+    PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build -n 1 --skip-push "$@"
+}
+
+# Initialise a workspace that build will run in, with a backend that changes nothing.
+seed_build() {
+    "$RALPH" init
+    seed_open_item
+    create_scripted_backend
+}
+
+dirty_spec() {
+    mkdir -p "${1:-.}/specs"
+    echo "# Spec" > "${1:-.}/specs/new.md"
+}
+
+@test "build commits dirty specs/ before it writes the cycle base" {
+    seed_build
+    dirty_spec
+    local before
+    before=$(commit_count)
+
+    run_build
+    [ "$status" -eq 0 ]
+    [ "$(commit_count)" -eq $((before + 1)) ]
+    [[ "$(git log -1 --format=%s)" == "docs(specs): record plan decisions" ]]
+    [[ "$(git log -1 --format=%b)" == "- A specs/new.md" ]]
+    [ "$(cat .ralph/cycle-base)" == ". $(git rev-parse HEAD)" ]
+}
+
+@test "build lists two spec changes and counts the rest" {
+    seed_build
+    mkdir -p specs
+    touch specs/a.md specs/b.md specs/c.md specs/d.md specs/e.md
+
+    run_build
+    [ "$status" -eq 0 ]
+    [ "$(git log -1 --format=%b)" == "$(printf -- '- A specs/a.md\n- A specs/b.md\n- and 3 more')" ]
+}
+
+@test "build commits a nested submodule spec and bumps its gitlink" {
+    seed_build
+    init_repo source/svc
+    git -c advice.addEmbeddedRepo=false add -- source/svc
+    git commit -q -m "chore: add source/svc"
+    dirty_spec source/svc
+
+    run_build
+    [ "$status" -eq 0 ]
+    [[ "$(git -C source/svc log -1 --format=%s)" == "docs(specs): record plan decisions" ]]
+    [[ "$(git log -1 --format=%s)" == "chore: bump source/svc to $(git -C source/svc rev-parse --short HEAD)" ]]
+    [ -z "$(git status --porcelain -- source/svc)" ]
+    grep -qxF "./source/svc $(git -C source/svc rev-parse HEAD)" .ralph/cycle-base
+}
+
+@test "build commits a spec in an ignored nested clone without a bump" {
+    seed_build
+    nested_repo source/svc
+    git add -- .gitignore
+    git commit -q -m "chore: ignore source"
+    dirty_spec source/svc
+    local before
+    before=$(commit_count)
+
+    run_build
+    [ "$status" -eq 0 ]
+    [[ "$(git -C source/svc log -1 --format=%s)" == "docs(specs): record plan decisions" ]]
+    [ "$(commit_count)" -eq "$before" ]
+}
+
+@test "build with a clean specs/ commits nothing" {
+    seed_build
+    seed_committed_spec
+    local before
+    before=$(commit_count)
+
+    run_build
+    [ "$status" -eq 0 ]
+    [ "$(commit_count)" -eq "$before" ]
+
+    run_build --dry-run
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"Would commit specs/"* ]]
+}
+
+@test "build leaves a staged file outside specs/ staged" {
+    seed_build
+    echo "readme" > README.md
+    git add -- README.md
+    dirty_spec
+
+    run_build
+    [ "$status" -eq 0 ]
+    [ "$(git show --name-only --format= HEAD)" == "specs/new.md" ]
+    [ "$(git status --porcelain -- README.md)" == "A  README.md" ]
+}
+
+@test "build commits nothing for a spec edit that is staged and then reverted" {
+    seed_build
+    seed_committed_spec
+    echo "edit" >> specs/existing.md
+    git add -- specs/existing.md
+    echo "# Existing" > specs/existing.md
+    local before
+    before=$(commit_count)
+
+    run_build
+    [ "$status" -eq 0 ]
+    [ "$(commit_count)" -eq "$before" ]
+}
+
+@test "build commits a staged removal of the only spec" {
+    seed_build
+    seed_committed_spec
+    git rm -q -- specs/existing.md
+
+    run_build
+    [ "$status" -eq 0 ]
+    [[ "$(git log -1 --format=%b)" == "- D specs/existing.md" ]]
+}
+
+@test "build commits an unstaged removal of the only spec" {
+    seed_build
+    seed_committed_spec
+    rm -- specs/existing.md
+
+    run_build
+    [ "$status" -eq 0 ]
+    [[ "$(git log -1 --format=%b)" == "- D specs/existing.md" ]]
+}
+
+@test "a failing spec commit stops build with exit 1" {
+    seed_build
+    printf '#!/bin/sh\necho "hook says no" >&2\nexit 1\n' > .git/hooks/pre-commit
+    chmod +x .git/hooks/pre-commit
+    dirty_spec
+
+    run_build
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"hook says no"* ]]
+    [ ! -e .ralph/cycle-base ]
+    [ ! -e "$TEST_DIR/call_count" ]
+}
+
+@test "fix commits dirty specs/" {
+    seed_build
+    dirty_spec
+
+    PATH="$TEST_DIR/bin:$PATH" run "$RALPH" fix -n 1 --skip-push
+    [ "$status" -eq 0 ]
+    [[ "$(git log -1 --format=%s)" == "docs(specs): record plan decisions" ]]
+}
+
+@test "build --dry-run prints the would-commit line and commits nothing" {
+    seed_build
+    dirty_spec
+    local before
+    before=$(commit_count)
+
+    run_build --dry-run
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"[dry-run] Would commit specs/ in ."* ]]
+    [ "$(commit_count)" -eq "$before" ]
+}

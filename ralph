@@ -1300,11 +1300,15 @@ commit_plan_specs() {
     repos=$(dirty_spec_repos)
     while IFS= read -r repo; do
         [[ -n "$repo" ]] || continue
-        if ! output=$(git -C "$repo" add -A -- specs 2>&1); then
+        # A staged removal of every spec leaves 'git add' no path to match.
+        if [[ -n "$(git -C "$repo" ls-files --modified --deleted --others --exclude-standard -- specs)" ]] &&
+            ! output=$(git -C "$repo" add -A -- specs 2>&1); then
             echo "$output" >&2
             return 1
         fi
         changes=$(git -C "$repo" diff --cached --no-renames --name-status -- specs)
+        # An edit that was staged, then reverted in the tree, leaves nothing to commit.
+        [[ -n "$changes" ]] || continue
         count=$(grep -c '^' <<< "$changes")
         message="docs(specs): record plan decisions"$'\n\n'
         if (( count > 3 )); then
@@ -2542,8 +2546,14 @@ cmd_loop() {
 
     trap 'echo -e "\nInterrupted at iteration $iteration / $max_iterations" >&2; exit 130' SIGINT SIGTERM
 
-    if [[ "$mode" == "build" ]] && ! $dry_run; then
-        write_cycle_base
+    if [[ "$mode" == "build" ]]; then
+        if $dry_run; then
+            dirty_spec_repos | sed 's|^|[dry-run] Would commit specs/ in |'
+        else
+            # Before the cycle base, so review does not audit the spec commits.
+            commit_plan_specs || exit 1
+            write_cycle_base
+        fi
     fi
 
     local run_start=0
