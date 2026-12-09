@@ -9,30 +9,15 @@ commit_spec() {
     git commit --quiet -m "docs(specs): add a"
 }
 
-# Run plan and assert it fails on the dirty specs/ of $1 without touching the tree.
-assert_plan_refuses_dirty_specs() {
-    local repo=$1
-    shift
+# Run plan against the mock backend and assert it reaches the pass and leaves specs/ as it was.
+assert_plan_runs_and_leaves_specs() {
+    create_committing_backend
     local before
-    before=$(git status --porcelain --untracked-files=all)
-    run "$RALPH" plan "$@" -g "the goal"
-    [[ "$status" -eq 1 ]]
-    [[ "$output" == *"Error: specs/ has uncommitted changes in $repo."* ]]
-    [[ "$output" == *"Commit or stash them before running 'ralph plan'; plan commits its own spec changes."* ]]
-    [[ "$(git status --porcelain --untracked-files=all)" == "$before" ]]
-}
-
-# Run plan and assert it fails on the detached HEAD of $1 without touching the tree.
-assert_plan_refuses_detached_head() {
-    local repo=$1
-    shift
-    local before
-    before=$(git status --porcelain --untracked-files=all)
-    run "$RALPH" plan "$@" -g "the goal"
-    [[ "$status" -eq 1 ]]
-    [[ "$output" == *"Error: $repo is on a detached HEAD."* ]]
-    [[ "$output" == *"Check out a branch before running 'ralph plan'; plan commits its spec changes there."* ]]
-    [[ "$(git status --porcelain --untracked-files=all)" == "$before" ]]
+    before=$(git status --porcelain --untracked-files=all -- specs)
+    PATH="$TEST_DIR/bin:$PATH" run "$RALPH" plan -n 1 --skip-push -g "the goal"
+    [[ "$status" -eq 0 ]]
+    grep -q 'mock-planned-item' IMPLEMENTATION_PLAN.md
+    [[ "$(git status --porcelain --untracked-files=all -- specs)" == "$before" ]]
 }
 
 # Run command $1 and assert it fails on the detached, dirty repository $2 without touching the tree.
@@ -305,79 +290,34 @@ create_nested_repo() {
     [[ "$output" == *"[dry-run] Would run"* ]]
 }
 
-@test "plan fails on an unstaged edit under specs/" {
+@test "plan runs over unstaged, staged and untracked specs" {
     "$RALPH" init
     commit_spec
-    echo "edit" >> specs/a.md
-    assert_plan_refuses_dirty_specs .
-}
-
-@test "plan fails on a staged edit under specs/" {
-    "$RALPH" init
-    commit_spec
-    echo "edit" >> specs/a.md
+    echo "staged" >> specs/a.md
     git add -- specs/a.md
-    assert_plan_refuses_dirty_specs .
-}
-
-@test "plan fails on an untracked spec" {
-    "$RALPH" init
-    mkdir -p specs
-    echo "# Draft" > specs/x.md
-    assert_plan_refuses_dirty_specs .
-}
-
-@test "plan fails on an untracked spec in a nested specs/ directory" {
-    "$RALPH" init
+    echo "unstaged" >> specs/a.md
     mkdir -p specs/features
     echo "# Draft" > specs/features/x.md
-    assert_plan_refuses_dirty_specs .
+    assert_plan_runs_and_leaves_specs
 }
 
-@test "plan fails on an untracked spec in a nested repository" {
+@test "plan runs over an untracked spec in a nested repository" {
     "$RALPH" init
     create_nested_repo
     mkdir -p source/svc/specs
     echo "# Draft" > source/svc/specs/x.md
-    local nested_before
-    nested_before=$(git -C source/svc status --porcelain --untracked-files=all)
-    assert_plan_refuses_dirty_specs ./source/svc
-    [[ "$(git -C source/svc status --porcelain --untracked-files=all)" == "$nested_before" ]]
+    assert_plan_runs_and_leaves_specs
+    [[ "$(git -C source/svc status --porcelain --untracked-files=all)" == "?? specs/x.md" ]]
 }
 
-@test "plan --dry-run fails on an untracked spec" {
-    "$RALPH" init
-    mkdir -p specs
-    echo "# Draft" > specs/x.md
-    assert_plan_refuses_dirty_specs . --dry-run
-    [[ "$output" != *"[dry-run]"* ]]
-}
-
-@test "plan -n 1 fails on an untracked spec" {
-    "$RALPH" init
-    mkdir -p specs
-    echo "# Draft" > specs/x.md
-    assert_plan_refuses_dirty_specs . -n 1
-}
-
-@test "plan runs over a dirty README.md when specs/ is clean" {
-    "$RALPH" init
-    commit_spec
-    echo "readme" > README.md
-    run "$RALPH" plan --dry-run -g "the goal"
-    [[ "$status" -eq 0 ]]
-    [[ "$output" != *"specs/ has uncommitted changes"* ]]
-    [[ "$output" == *"[dry-run] Would run"* ]]
-}
-
-@test "plan fails when the workspace with specs/ is on a detached HEAD" {
+@test "plan runs when the workspace with specs/ is on a detached HEAD" {
     "$RALPH" init
     commit_spec
     git checkout --quiet --detach
-    assert_plan_refuses_detached_head .
+    assert_plan_runs_and_leaves_specs
 }
 
-@test "plan fails when a nested repository with specs/ is on a detached HEAD" {
+@test "plan runs when a nested repository with specs/ is on a detached HEAD" {
     "$RALPH" init
     create_nested_repo
     mkdir -p source/svc/specs
@@ -385,33 +325,7 @@ create_nested_repo() {
     git -C source/svc add -- specs/a.md
     git -C source/svc -c user.email=t@t -c user.name=T commit --quiet -m "docs(specs): add a"
     git -C source/svc checkout --quiet --detach
-    assert_plan_refuses_detached_head ./source/svc
-}
-
-@test "plan runs when a nested repository without specs/ is on a detached HEAD" {
-    "$RALPH" init
-    commit_spec
-    create_nested_repo
-    git -C source/svc checkout --quiet --detach
-    run "$RALPH" plan --dry-run -g "the goal"
-    [[ "$status" -eq 0 ]]
-    [[ "$output" != *"is on a detached HEAD"* ]]
-    [[ "$output" == *"[dry-run] Would run"* ]]
-}
-
-@test "plan --dry-run fails when the workspace is on a detached HEAD" {
-    "$RALPH" init
-    commit_spec
-    git checkout --quiet --detach
-    assert_plan_refuses_detached_head . --dry-run
-    [[ "$output" != *"[dry-run]"* ]]
-}
-
-@test "plan -n 1 fails when the workspace is on a detached HEAD" {
-    "$RALPH" init
-    commit_spec
-    git checkout --quiet --detach
-    assert_plan_refuses_detached_head . -n 1
+    assert_plan_runs_and_leaves_specs
 }
 
 @test "build fails on a dirty specs/ on a detached HEAD" {

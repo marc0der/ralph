@@ -1037,27 +1037,6 @@ dirty_spec_repos() {
     done < <(repo_state)
 }
 
-# Print the first repository whose specs/ holds a staged, unstaged or untracked change.
-have_dirty_specs() {
-    local repos
-    repos=$(dirty_spec_repos)
-    [[ -n "$repos" ]] || return 1
-    head -n 1 <<< "$repos"
-}
-
-# Print the first repository with a specs/ directory whose HEAD is detached.
-have_detached_spec_repo() {
-    local repo sha
-    while read -r repo sha; do
-        [[ -d "$repo/specs" ]] || continue
-        if ! git -C "$repo" symbolic-ref -q HEAD >/dev/null 2>&1; then
-            echo "$repo"
-            return 0
-        fi
-    done < <(repo_state)
-    return 1
-}
-
 # Print the first repository with a dirty specs/ whose HEAD is detached.
 have_detached_dirty_spec_repo() {
     local repo
@@ -1086,27 +1065,6 @@ require_fresh_cycle() {
     if have_stale_cycle_base; then
         echo "Error: .ralph/cycle-base is left from a cycle that was built but not archived." >&2
         echo "Run 'ralph archive' (or 'ralph clean'), then 'ralph init', before running 'ralph plan'." >&2
-        exit 1
-    fi
-}
-
-# Refuse to plan over the operator's spec edits, because build would commit them
-# as plan decisions; see specs/017-plan-commits-specs.md.
-require_clean_specs() {
-    local repo
-    if repo=$(have_dirty_specs); then
-        echo "Error: specs/ has uncommitted changes in $repo." >&2
-        echo "Commit or stash them before running 'ralph plan'; plan commits its own spec changes." >&2
-        exit 1
-    fi
-}
-
-# Ralph never creates a branch for the operator; see specs/017-plan-commits-specs.md.
-require_attached_spec_repos() {
-    local repo
-    if repo=$(have_detached_spec_repo); then
-        echo "Error: $repo is on a detached HEAD." >&2
-        echo "Check out a branch before running 'ralph plan'; plan commits its spec changes there." >&2
         exit 1
     fi
 }
@@ -2341,9 +2299,8 @@ cmd_loop() {
 
     # Hard stops, checked unconditionally: a plan with no goal has nothing to
     # plan against, a plan over a stale cycle base would widen the next
-    # review, a plan over a dirty specs/ would mix in the operator's edits,
-    # a build with no open item has no work to pick up, a build over a dirty
-    # specs/ on a detached HEAD has no branch to commit it to, a review
+    # review, a build with no open item has no work to pick up, a build over a
+    # dirty specs/ on a detached HEAD has no branch to commit it to, a review
     # with no shipped item has nothing to audit, and neither '-n' nor
     # '--dry-run' may turn any of them into a run of empty iterations.
     if [[ "$mode" == "plan" ]]; then
@@ -2355,8 +2312,6 @@ cmd_loop() {
             exit 1
         fi
         require_fresh_cycle
-        require_clean_specs
-        require_attached_spec_repos
     elif [[ "$mode" == "build" ]]; then
         require_open_items
         require_attached_dirty_spec_repos "$section"
@@ -3388,33 +3343,12 @@ cmd_auto() {
         # require_attached_dirty_spec_repos and require_review_preconditions, so
         # auto never starts a child that exits 1 on a gate. A guarded-out phase
         # is skipped, not an abort. Plan (3) mirrors require_fresh_cycle as a
-        # refusal instead: only --resume can reach it over a stale base. It
-        # also mirrors require_clean_specs and require_attached_spec_repos, and
-        # records the state file so --resume continues once the operator has
-        # committed specs/ or checked out a branch.
+        # refusal instead: only --resume can reach it over a stale base.
         case $phase_num in
             3)
                 if have_stale_cycle_base; then
                     echo "Error: .ralph/cycle-base is left from a cycle that was built but not archived." >&2
                     echo "Re-run 'ralph auto -g <goal>' without --resume; phase 1 archives the old cycle." >&2
-                    auto_report
-                    exit 1
-                fi
-                local dirty_repo
-                if dirty_repo=$(have_dirty_specs); then
-                    phase_state[phase_num]="refused — specs/ has uncommitted changes"
-                    write_auto_state "$phase_num" "$phase" 1 "${run_dir:-$recorded_run}"
-                    echo "Error: specs/ has uncommitted changes in $dirty_repo." >&2
-                    echo "Commit or stash them, then run 'ralph auto --resume'." >&2
-                    auto_report
-                    exit 1
-                fi
-                local detached_repo
-                if detached_repo=$(have_detached_spec_repo); then
-                    phase_state[phase_num]="refused — detached HEAD"
-                    write_auto_state "$phase_num" "$phase" 1 "${run_dir:-$recorded_run}"
-                    echo "Error: $detached_repo is on a detached HEAD." >&2
-                    echo "Check out a branch, then run 'ralph auto --resume'." >&2
                     auto_report
                     exit 1
                 fi ;;

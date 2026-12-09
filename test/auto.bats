@@ -429,59 +429,13 @@ assert_resume_refuses_detached_dirty_specs() {
     [[ "$output" == *"3 plan      ran"* ]]
 }
 
-@test "a dirty specs/ refuses phase 3 and records it for --resume" {
+@test "phase 3 plans over a dirty specs/ on a detached HEAD" {
     create_committing_backend
+    git checkout -q --detach
     mkdir -p specs
     echo "draft" > specs/x.md
-    MOCK_REVIEW_NOOP=1 PATH="$TEST_DIR/bin:$PATH" DEVCONTAINER=true run "$RALPH" auto --skip-push --no-metrics -g "the goal"
-    [[ "$status" -eq 1 ]]
-    [[ "$output" == *"specs/ has uncommitted changes in ."* ]]
-    [[ "$output" == *"then run 'ralph auto --resume'"* ]]
-    [[ "$output" == *"2 init      ran"* ]]
-    run ! grep -q 'mock-planned-item' IMPLEMENTATION_PLAN.md
-    grep -q '^phase=3$' .ralph/auto-state
-    grep -q '^child_exit=1$' .ralph/auto-state
-}
-
-@test "--resume plans once the dirty spec is committed" {
-    create_committing_backend
-    mkdir -p specs
-    echo "draft" > specs/x.md
-    MOCK_REVIEW_NOOP=1 PATH="$TEST_DIR/bin:$PATH" DEVCONTAINER=true run "$RALPH" auto --skip-push --no-metrics -g "the goal"
-    [[ "$status" -eq 1 ]]
-    git add -- specs/x.md; git commit -q -m "docs(specs): add x"
-    MOCK_REVIEW_NOOP=1 PATH="$TEST_DIR/bin:$PATH" DEVCONTAINER=true run "$RALPH" auto --resume --skip-push --no-metrics -g "the goal"
-    [[ "$status" -eq 0 ]]
-    grep -q 'mock-planned-item' IMPLEMENTATION_PLAN.md
-}
-
-@test "a detached HEAD refuses phase 3 and records it for --resume" {
-    create_committing_backend
-    mkdir -p specs
-    echo "spec" > specs/x.md
-    git add -- specs/x.md; git commit -q -m "docs(specs): add x"
-    git checkout -q --detach
-    MOCK_REVIEW_NOOP=1 PATH="$TEST_DIR/bin:$PATH" DEVCONTAINER=true run "$RALPH" auto --skip-push --no-metrics -g "the goal"
-    [[ "$status" -eq 1 ]]
-    [[ "$output" == *"Error: . is on a detached HEAD."* ]]
-    [[ "$output" == *"Check out a branch, then run 'ralph auto --resume'."* ]]
-    [[ "$output" == *"3 plan      refused — detached HEAD"* ]]
-    run ! grep -q 'mock-planned-item' IMPLEMENTATION_PLAN.md
-    grep -q '^phase=3$' .ralph/auto-state
-    grep -q '^child_exit=1$' .ralph/auto-state
-}
-
-@test "--resume plans once the detached workspace checks out a branch" {
-    create_committing_backend
-    mkdir -p specs
-    echo "spec" > specs/x.md
-    git add -- specs/x.md; git commit -q -m "docs(specs): add x"
-    git checkout -q --detach
-    MOCK_REVIEW_NOOP=1 PATH="$TEST_DIR/bin:$PATH" DEVCONTAINER=true run "$RALPH" auto --skip-push --no-metrics -g "the goal"
-    [[ "$status" -eq 1 ]]
-    git checkout -q -b work
-    MOCK_REVIEW_NOOP=1 PATH="$TEST_DIR/bin:$PATH" DEVCONTAINER=true run "$RALPH" auto --resume --skip-push --no-metrics -g "the goal"
-    [[ "$status" -eq 0 ]]
+    run_auto --skip-push --no-metrics
+    [[ "$output" == *"3 plan      ran"* ]]
     grep -q 'mock-planned-item' IMPLEMENTATION_PLAN.md
 }
 
@@ -782,27 +736,11 @@ assert_resume_refuses_detached_dirty_specs() {
     [[ "${runs[0]}" == "${before[0]}" ]]
 }
 
-@test "a resumed dirty specs/ refusal keeps the recorded run" {
-    create_committing_backend
-    mkdir -p specs
-    echo "draft" > specs/x.md
-    run_auto --skip-push
-    [[ "$status" -eq 1 ]]
-    local run_line
-    run_line=$(grep '^run=' .ralph/auto-state)
-    [[ -n "${run_line#run=}" ]]
-
-    run_auto --resume --skip-push --no-metrics
-    [[ "$status" -eq 1 ]]
-    grep -qxF "$run_line" .ralph/auto-state
-}
-
 @test "a resumed detached HEAD refusal keeps the recorded run" {
     create_committing_backend
-    mkdir -p specs
-    echo "spec" > specs/x.md
-    git add -- specs/x.md; git commit -q -m "docs(specs): add x"
     git checkout -q --detach
+    mkdir -p specs
+    echo "draft" > specs/x.md
     run_auto --skip-push
     [[ "$status" -eq 1 ]]
     local run_line
@@ -816,14 +754,11 @@ assert_resume_refuses_detached_dirty_specs() {
 
 @test "a resumed interrupt keeps the recorded run" {
     create_committing_backend
-    mkdir -p specs
-    echo "draft" > specs/x.md
-    run_auto --skip-push
+    MOCK_EXIT=3 run_auto --skip-push
     [[ "$status" -eq 1 ]]
     local run_line
     run_line=$(grep '^run=' .ralph/auto-state)
     [[ -n "${run_line#run=}" ]]
-    git add -- specs/x.md; git commit -q -m "docs(specs): add x"
 
     mv "$TEST_DIR/bin/claude" "$TEST_DIR/bin/claude.real"
     cat > "$TEST_DIR/bin/claude" <<MOCK
@@ -952,18 +887,6 @@ MOCK
     local -a runs=(.ralph/logs/*/)
     [[ "$(jq -r '.phases[5] | "\(.name): \(.state)"' "${runs[0]}auto.json")" == "fix: skipped — no open items" ]]
     [[ "$(jq -r '.phases[6].state' "${runs[0]}auto.json")" == "ran" ]]
-}
-
-@test "auto.json records a phase 3 refusal over a dirty specs/" {
-    create_committing_backend
-    mkdir -p specs
-    echo "draft" > specs/x.md
-    MOCK_REVIEW_NOOP=1 PATH="$TEST_DIR/bin:$PATH" DEVCONTAINER=true run "$RALPH" auto --skip-push -g "the goal"
-    [[ "$status" -eq 1 ]]
-
-    local -a runs=(.ralph/logs/*/)
-    [[ "$(jq -r '.phases[2] | "\(.name): \(.state)"' "${runs[0]}auto.json")" \
-        == "plan: refused — specs/ has uncommitted changes" ]]
 }
 
 @test "auto.json records init as ran when its plan template is missing" {
