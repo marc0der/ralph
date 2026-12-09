@@ -137,17 +137,23 @@ Every surface that numbers phases uses this numbering: the report, `.ralph/auto-
 
 ### `auto`: the base check before plan
 
-When the `branch` phase is enabled (§ Config), `auto` checks the base of two repositories before
-phase 3: the workspace root and the goal repository. A repository on the branch that the newest
-`.ralph/<timestamp>/feature-branch` names is on the previous cycle's branch, and the check
-refuses:
+When the `branch` phase is enabled (§ Config), `auto` runs two checks before phase 3.
+
+**The previous cycle's branch.** `auto` checks every repository that `repo_state` lists, not only
+the ones the plan will touch, because the plan does not exist yet and this check needs no fetch. A
+repository on the branch that the newest `.ralph/<timestamp>/feature-branch` names is on the
+previous cycle's branch, and the check refuses:
 
 ```
 Error: <repo> is still on <name>, the previous cycle's branch.
 Check out <default> in <repo>, then run 'ralph auto --resume'.
 ```
 
-Any other repository on a feature branch is not checked. For each other repository with an
+The refusal sets phase 3's state to `refused — <repo> on the previous cycle's branch`. When no
+archived `feature-branch` file exists, the check passes.
+
+**The base.** `auto` checks the base of two repositories: the workspace root and the goal
+repository. A repository on a feature branch is not checked. For each other repository with an
 `origin` remote and a default branch, `auto` runs `git fetch origin <default>` and compares
 `HEAD` with `origin/<default>`. It refuses when the fetch fails for any reason other than
 `origin` lacking `<default>`, or `origin/<default>` is not an ancestor of `HEAD`. A repository
@@ -159,8 +165,8 @@ Error: <repo> is not at origin/<default>; the branch phase cuts the feature bran
 Pull or push <default> in <repo>, then run 'ralph auto --resume'.
 ```
 
-The refusal sets phase 3's state to `refused — <repo> not at origin/<default>`, writes the state
-file at phase 3, prints the report and exits 1. The `branch` phase runs the same check through the
+The refusal sets phase 3's state to `refused — <repo> not at origin/<default>`. Each refusal of
+either check writes the state file at phase 3, prints the report and exits 1. The `branch` phase runs the same check through the
 same predicate (`rules/coupling.md`, RULE-003).
 
 ### `auto`: the `branch` phase
@@ -181,7 +187,9 @@ Ralph lists the set in `repo_state` order.
 **2. The current state.** When `.ralph/feature-branch` exists, its name is the cycle branch, and
 repositories already on it count as done. A repository on the branch that the newest
 `.ralph/<timestamp>/feature-branch` names is on the previous cycle's branch, and the phase
-refuses with the error of the base check before plan. Otherwise:
+refuses with the error of the previous-cycle check before plan. That check has already covered
+every repository, so this refusal is reached only when a repository changed branch during the
+plan. Otherwise:
 
 - Every repository in the set is on the same feature branch: the phase records that name in
   `.ralph/feature-branch`, makes no model call, cuts nothing, and reports
@@ -349,6 +357,8 @@ operator on those backends to set a cheap model.
 - `--dry-run` lists eight phases, with `branch` as phase 4.
 - The base check before plan refuses a workspace behind `origin/main`, writes the state file at
   phase 3, and passes when the workspace is on a feature branch.
+- The previous-cycle check refuses before any model call when a nested repository that neither
+  the workspace nor the goal names is still on the branch the archived `feature-branch` names.
 - With `enabled: false` or `--no-branch`, phase 4 reports `skipped — disabled`, and build commits
   the specs on the current branch.
 - A single repository on `main`: the phase cuts the model's name from `origin/main`, writes
@@ -385,6 +395,9 @@ as `origin`.
 - **Pinned submodules refuse.** A sync script that leaves a clone detached at a pinned commit
   behind `origin/<default>` makes the base check refuse. The operator updates the pin or checks
   out a feature branch first.
+- **The previous-cycle check is broad.** It refuses for a repository on the previous cycle's
+  branch even when this cycle's plan would not touch it. The operator checks out the default
+  branch there, which costs one command and no model run.
 - **Old state files.** The state file gains a `phases=8` line. `--resume` refuses a state file
   without it: `Error: .ralph/auto-state predates the branch phase; re-run 'ralph auto -g <goal>'
   without --resume.`
