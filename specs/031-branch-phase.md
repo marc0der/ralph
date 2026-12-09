@@ -2,7 +2,7 @@
 id: "031"
 created: 2026-12-09
 area: [auto, plan, build, config, git]
-amends: ["012", "017", "019", "023"]
+amends: ["012", "013", "017", "019", "023", "024"]
 ---
 
 # Branch Phase
@@ -15,14 +15,19 @@ every service the plan touches. This spec adds a `branch` phase to `auto`, betwe
 touches. To let the spec commits land on that branch, `plan` stops committing spec changes and
 `build` commits them instead.
 
-This spec amends four earlier specs:
+This spec amends six earlier specs:
 
-- `017-plan-commits-specs.md`. It replaces §3 Preconditions before plan, §3 Commit at the end of
+- `017-plan-commits-specs.md`. It replaces the second paragraph of §2, §3 Preconditions before plan, §3 Commit at the end of
   the run, §3 No push and §3 `auto`, and the matching tests of §5. The guard after each plan pass
   stands. The sentence "Ralph never creates a branch on the operator's behalf" no longer holds
   for `auto`; it still holds for `plan`, `build` and `fix` run on their own.
 - `012-auto-lifecycle.md`. It replaces the phase numbering of §2 and the guard table of §3: the
-  lifecycle has eight phases. The state file of §5 counts phases 1 to 8.
+  lifecycle has eight phases. The state file of §5 counts phases 1 to 8. It replaces §1's
+  "`auto` launches no backend, resolves no prompt template, and reads no prompt file" and amends
+  §4: phase 4 runs inside the `auto` process, and any failure in it ends in the fallback name or
+  in a refusal with the report, never in a bare exit.
+- `013-meta-repo-hardening.md` and `024-nested-push.md`. It adds the push guard's refusal to the
+  push tables of 013 §3 and 024 §3.
 - `019-phase-config.md`. It adds a `branch` section to §4 and an `enabled` key to the key table.
 - `023-run-logs-and-metrics.md`. It adds a `branch` phase folder to §3 Layout and three fields to
   `auto.json` in §3 `cmd_auto`.
@@ -66,7 +71,8 @@ This spec amends four earlier specs:
   these has no default branch.
 - **Feature branch.** Any attached branch that is not the repository's default branch.
 - **Goal repository.** The git repository that owns the goal path: a file's directory, or the
-  directory itself.
+  directory itself. A goal that names no existing file or directory is a sentence goal; its goal
+  repository is the workspace root.
 - **Cycle branch.** The name the `branch` phase chose or found, recorded in
   `.ralph/feature-branch` as one line.
 
@@ -80,8 +86,9 @@ This spec amends four earlier specs:
   RULE-003).
 - `require_attached_spec_repos` leaves `plan`. `plan` runs on a detached `HEAD`. The `auto`
   phase 3 refusal for a detached `HEAD` goes with it.
-- The guard after each plan pass is unchanged: a pass that moves a `HEAD` or deletes a spec still
-  fails.
+- The guard after each plan pass fails a pass that moves a `HEAD`, or that deletes or moves a
+  spec; a deletion that `git status --porcelain --no-renames -- specs` already listed before
+  the pass is not the pass's, and does not fail it.
 
 ### `build` and `fix`
 
@@ -117,13 +124,35 @@ commit nothing and print nothing. Under `--dry-run` both print
 Every surface that numbers phases uses this numbering: the report, `.ralph/auto-state`,
 `auto.json` and `--dry-run`. `RESUME_FLOOR` stays 3. The phase 3 stale-base refusal is unchanged.
 
+| # | Phase | Guard |
+|---|-------|-------|
+| 1 | `archive` | none |
+| 2 | `init` | none |
+| 3 | `plan` | the stale-base refusal; the base check before plan |
+| 4 | `branch` | `enabled`; at least one open item |
+| 5 | `build` | 012 §3, plus `refused — <repo> is on a detached HEAD` when a repository with a dirty `specs/` is detached; the state file records the phase |
+| 6 | `review` | 012 §3 |
+| 7 | `fix` | as phase 5 |
+| 8 | `retro` | at least one progress entry |
+
 ### `auto`: the base check before plan
 
 When the `branch` phase is enabled (§ Config), `auto` checks the base of two repositories before
-phase 3: the workspace root and the goal repository. A repository on a feature branch is not
-checked. For each other repository with an `origin` remote and a default branch, `auto` runs
-`git fetch origin <default>` and compares `HEAD` with `origin/<default>`. It refuses when the
-fetch fails or the two commits differ:
+phase 3: the workspace root and the goal repository. A repository on the branch that the newest
+`.ralph/<timestamp>/feature-branch` names is on the previous cycle's branch, and the check
+refuses:
+
+```
+Error: <repo> is still on <name>, the previous cycle's branch.
+Check out <default> in <repo>, then run 'ralph auto --resume'.
+```
+
+Any other repository on a feature branch is not checked. For each other repository with an
+`origin` remote and a default branch, `auto` runs `git fetch origin <default>` and compares
+`HEAD` with `origin/<default>`. It refuses when the fetch fails for any reason other than
+`origin` lacking `<default>`, or `origin/<default>` is not an ancestor of `HEAD`. A repository
+ahead of `origin/<default>` branches from `HEAD`, so its local commits move to the feature
+branch. A repository whose `origin` lacks `<default>` passes and branches from its `HEAD`:
 
 ```
 Error: <repo> is not at origin/<default>; the branch phase cuts the feature branch from there.
@@ -150,7 +179,9 @@ open item. Otherwise it is skipped: `skipped — disabled` or `skipped — no op
 Ralph lists the set in `repo_state` order.
 
 **2. The current state.** When `.ralph/feature-branch` exists, its name is the cycle branch, and
-repositories already on it count as done. Otherwise:
+repositories already on it count as done. A repository on the branch that the newest
+`.ralph/<timestamp>/feature-branch` names is on the previous cycle's branch, and the phase
+refuses with the error of the base check before plan. Otherwise:
 
 - Every repository in the set is on the same feature branch: the phase records that name in
   `.ralph/feature-branch`, makes no model call, cuts nothing, and reports
@@ -170,15 +201,18 @@ repositories already on it count as done. Otherwise:
 When `.ralph/feature-branch` exists, a repository on a feature branch other than the cycle branch
 is a mix too, and refuses the same way.
 
-**3. The base.** Each repository still to cut passes the base check of the section above. A
+**3. The base.** A repository the check before plan passed branches from the commit that check
+verified, with no second fetch. Each other repository still to cut passes the base check, and its
+refusal writes the state file at phase 3, so `--resume` plans again against the pulled code. A
 repository without `origin`, without a default branch on `origin`, or without commits, branches
 from its `HEAD`. The refusal state is `refused — <repo> not at origin/<default>`.
 
 **4. The name.** When `.ralph/feature-branch` exists, the phase uses its name and makes no model
 call. Otherwise it makes one call to the `branch` section's backend and model, with the prompt
 `prompts/branch.md`. The prompt carries the goal spec's text, or, for a directory goal, the names
-of the specs in it, and the titles of the open items. The call runs without Ralph's permission
-flag and asks for one line. Ralph reads the last non-empty line of the reply and accepts it when
+of the specs in it, or, for a sentence goal, the sentence, and the titles of the open items. The prompt resolves as every phase's does: `PROMPT_branch.md`, else
+`$CONFIG_DIR/prompts/branch.md`; a missing prompt counts as a failed call. The call runs without
+Ralph's permission flag and asks for one line. Ralph reads the last non-empty line of the reply and accepts it when
 all of these hold:
 
 - it matches `<type>/<slug>`, where `<type>` is one of `feat`, `fix`, `docs`, `refactor`, `perf`,
@@ -188,7 +222,7 @@ all of these hold:
 - `git check-ref-format --branch` accepts it.
 
 When the call fails or the line is not accepted, Ralph uses the fallback name
-`feat/<stem>`. `<stem>` is the goal's basename without `.md` and without a leading `NNN-` number,
+`feat/<stem>`. `<stem>` is the goal's basename, or the whole sentence for a sentence goal, without `.md` and without a leading `NNN-` number,
 lowercased, with each run of other characters turned into one hyphen, trimmed of hyphens at the
 ends, and cut to 50 characters. An empty stem gives `feat/ralph-<YYYYMMDD>`. A fallback never
 fails the phase.
@@ -201,8 +235,9 @@ fails the phase.
 **6. The cut.** In each repository still to cut, in `repo_state` order, Ralph runs
 `git checkout -b <name> <base>`, where `<base>` is `origin/<default>` or `HEAD`. The checkout
 carries the uncommitted spec changes, which are identical on both sides because the base check
-passed. The phase commits nothing and pushes nothing; the first push sets the upstream, as it
-does today.
+passed. The phase commits nothing and pushes nothing; the first push of each repository on the
+cycle branch sets its upstream, the workspace included (`git push -u origin <name>` when the
+branch has none).
 
 A checkout that fails prints git's output, sets `failed — exit 1`, writes the state file at
 phase 4 and exits 1. The repositories already cut stay on the cycle branch, and `--resume`
@@ -236,7 +271,8 @@ done, so the phase cuts only what is left. When every repository is on it, the p
 ### `auto`: `--dry-run`
 
 The dry run prints phase 4 as `branch (in auto) -b <backend> -m <model>` with the resolved backend
-and model. It fetches nothing, checks nothing, and calls no model.
+and model. It also prints the run card of the `branch` section, with `enabled`. It fetches
+nothing, checks nothing, and calls no model.
 
 ### `auto`: flags
 
@@ -268,19 +304,25 @@ operator on those backends to set a cheap model.
   `metrics.jsonl` record. `ralph metrics` counts it like any phase.
 - `auto.json` gains three top-level fields, all `null` until phase 4 sets them:
   `feature_branch` (the cycle branch), `branch_source` (`model`, `fallback` or `existing`) and
-  `branched_repos` (the repositories the phase cut, as a list). On a resume they keep their first
-  values, like `goal`.
-- The run directory name and the `branch` field keep the branch `auto` started on. `ralph metrics`
-  prints `feature_branch` beside `branch` when it is set.
+  `branched_repos` (the repositories the phase cut, as a list). A resume keeps a non-null
+  `feature_branch` and `branch_source`, sets them when they are null, and appends each repository
+  it cuts to `branched_repos`.
+- The run directory name and the `branch` field keep the branch `auto` started on. The rollup header of
+  `ralph metrics` gains `Branch: <branch>` after `Goal:`, followed by ` → <feature_branch>` when
+  `feature_branch` is set.
 
 ## 4. Documentation
 
 - `prompts/branch.md`: the new prompt. `install.sh` installs it (`rules/coupling.md`, RULE-004).
+  `ARTIFACTS`, the `init` ignore entries, `init --prompts`, `.gitignore` and the artifact list in
+  `prompts/build.md` gain `PROMPT_branch.md` (RULE-004).
 - `prompts/plan.md`: the planner still never commits. The sentence "Ralph commits your spec
   changes when the run ends." becomes "Ralph commits your spec changes before the first build
   pass.", and every test that pins it changes with it (RULE-009).
 - `templates/config.yaml`: the `branch` section, equal to the built-in defaults (RULE-008).
-- `README.md`: the eight phases, the `branch` phase, `--no-branch`.
+- `README.md`: the eight phases, the `branch` phase, `--no-branch`; the quick start and
+  'Running unattended' drop the `git add specs/… && git commit` line, because build commits the
+  spec on the cycle branch.
 - `docs/meta-repositories.md`: the repository set, the push guard, and the new spec-commit point.
 - `docs/plan-format.md`: the last paragraph of "Who may change what" no longer holds for plan's
   spec guards.
@@ -326,7 +368,8 @@ operator on those backends to set a cheap model.
 
 - `branch` accepts the "all" keys and `enabled`, and rejects `iterations` and `skip_push`.
 - `enabled` in `defaults` or in `build` is rejected.
-- The run card of the template's `branch` section equals the built-in defaults.
+- The `branch` run card that `auto --dry-run` prints is the same with the template as the central
+  copy and with no config file.
 
 The tests mock the backend with the helpers in `test/test_helper.bash`, and use a bare repository
 as `origin`.
@@ -342,9 +385,9 @@ as `origin`.
 - **Pinned submodules refuse.** A sync script that leaves a clone detached at a pinned commit
   behind `origin/<default>` makes the base check refuse. The operator updates the pin or checks
   out a feature branch first.
-- **Old state files.** A `.ralph/auto-state` written with the seven-phase numbering resumes one
-  phase early: a recorded `phase=4` (old `build`) resumes at `branch`. The `branch` phase skips or
-  refuses rather than harming the tree, so this costs at most one extra phase.
+- **Old state files.** The state file gains a `phases=8` line. `--resume` refuses a state file
+  without it: `Error: .ralph/auto-state predates the branch phase; re-run 'ralph auto -g <goal>'
+  without --resume.`
 - **A plan with no open items** leaves the spec changes uncommitted, because no build runs. The
   report shows `skipped — no open items` for phases 4, 5 and 7.
 - **The model sees the spec.** The spec text goes to the `branch` backend. It is the same backend
