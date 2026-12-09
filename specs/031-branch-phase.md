@@ -3,6 +3,7 @@ id: "031"
 created: 2026-12-09
 area: [auto, plan, build, config, git]
 amends: ["012", "013", "017", "019", "023", "024"]
+extends: ["026", "029"]
 ---
 
 # Branch Phase
@@ -29,8 +30,13 @@ This spec amends six earlier specs:
 - `013-meta-repo-hardening.md` and `024-nested-push.md`. It adds the push guard's refusal to the
   push tables of 013 §3 and 024 §3.
 - `019-phase-config.md`. It adds a `branch` section to §4 and an `enabled` key to the key table.
-- `023-run-logs-and-metrics.md`. It adds a `branch` phase folder to §3 Layout and three fields to
-  `auto.json` in §3 `cmd_auto`.
+- `023-run-logs-and-metrics.md`. It adds a `branch` phase folder to §3 Layout, three fields to
+  `auto.json` in §3 `cmd_auto`, and a `Branch:` line to the rollup header of §3
+  `ralph metrics [path]`.
+
+It also extends two specs without overriding them. `026-richer-banners.md` §3 Run card gains a
+`branch` card with an `enabled` row. The `claude` defaults table of
+`029-claude-phase-default-values.md` §1 gains a `branch` row.
 
 ## 1. Problem
 
@@ -69,7 +75,11 @@ This spec amends six earlier specs:
   `refs/remotes/origin/HEAD` points to. Without that ref, or without `origin`: `main` when a
   local `main` exists, else `master` when a local `master` exists. A repository with none of
   these has no default branch.
-- **Feature branch.** Any attached branch that is not the repository's default branch.
+- **Feature branch.** Any attached branch that is not the repository's default branch. A
+  repository without commits is on no feature branch, whatever branch its `HEAD` names, so the
+  `branch` phase cuts it from its `HEAD`. Assumption: this is the safer option, because the
+  unborn branch of a new repository is its future default branch, and treating it as a feature
+  branch would run the whole cycle there.
 - **Goal repository.** The git repository that owns the goal path: a file's directory, or the
   directory itself. A goal that names no existing file or directory is a sentence goal; its goal
   repository is the workspace root.
@@ -89,6 +99,9 @@ This spec amends six earlier specs:
 - The guard after each plan pass fails a pass that moves a `HEAD`, or that deletes or moves a
   spec; a deletion that `git status --porcelain --no-renames -- specs` already listed before
   the pass is not the pass's, and does not fail it.
+- When a backend failure or an interrupt ends the run before the guard checks the last pass,
+  Ralph still runs the guard on that pass, and a failure exits 1. Assumption: keeping this check
+  is the safer option, because it still reports a planner commit when the pass failed.
 
 ### `build` and `fix`
 
@@ -135,6 +148,10 @@ Every surface that numbers phases uses this numbering: the report, `.ralph/auto-
 | 7 | `fix` | as phase 5 |
 | 8 | `retro` | at least one progress entry |
 
+The phase 5 and phase 7 refusal for a detached repository prints
+`Error: <repo> is on a detached HEAD.` and `Check out a branch, then run 'ralph auto --resume'.`,
+writes the state file at that phase, prints the report and exits 1.
+
 ### `auto`: the base check before plan
 
 When the `branch` phase is enabled (§ Config), `auto` runs two checks before phase 3.
@@ -153,7 +170,9 @@ The refusal sets phase 3's state to `refused — <repo> on the previous cycle's 
 archived `feature-branch` file exists, the check passes.
 
 **The base.** `auto` checks the base of two repositories: the workspace root and the goal
-repository. A repository on a feature branch is not checked. For each other repository with an
+repository. A repository on a feature branch, or one without commits, is not checked, as step 3
+of the `branch` phase lets a repository without commits branch from its `HEAD`. For each other
+repository with an
 `origin` remote and a default branch, `auto` runs `git fetch origin <default>` and compares
 `HEAD` with `origin/<default>`. It refuses when the fetch fails for any reason other than
 `origin` lacking `<default>`, or `origin/<default>` is not an ancestor of `HEAD`. A repository
@@ -204,7 +223,10 @@ plan. Otherwise:
   Put them all on one feature branch, or all on their default branch, then run 'ralph auto --resume'.
   ```
 
-  The state is `refused — mixed branches`.
+  The state is `refused — mixed branches`. The list names a repository on a detached `HEAD`
+  with the branch `HEAD`, and every other repository with its path as the example shows, without
+  a leading `./`. This refusal, and the previous-cycle refusal of this phase, write the state
+  file at phase 4, so `--resume` runs the phase again.
 
 When `.ralph/feature-branch` exists, a repository on a feature branch other than the cycle branch
 is a mix too, and refuses the same way.
@@ -237,11 +259,19 @@ fails the phase.
 
 **5. A free name.** When the name exists as a local branch, or on `origin` as
 `git ls-remote --heads origin <name>` lists it, in any repository still to cut, Ralph appends
-`-2`, then `-3`, and so on, until the name is free in all of them. Ralph then writes the name to
-`.ralph/feature-branch`.
+`-2`, then `-3`, and so on, until the name is free in all of them. A name equal to the one the
+newest `.ralph/<timestamp>/feature-branch` holds is not free either, even when no repository has
+it. Ralph then writes the name to `.ralph/feature-branch`. When `.ralph/feature-branch` already
+exists, the phase keeps its name and skips this step. Assumption: both rules are the safer
+option. A cycle branch that reused the previous cycle's name would meet the previous-cycle
+refusal of step 2 on `--resume`, and a renamed cycle branch would split the repositories already
+cut from the rest.
 
 **6. The cut.** In each repository still to cut, in `repo_state` order, Ralph runs
-`git checkout -b <name> <base>`, where `<base>` is `origin/<default>` or `HEAD`. The checkout
+`git checkout -b <name> <base>`, where `<base>` is `origin/<default>` or `HEAD`. The base check
+leaves `HEAD` at or ahead of `origin/<default>`, so the base is the commit `HEAD` names in both
+cases. Ralph therefore passes no start point: the new branch tracks no upstream until its first
+push, and a repository without commits can branch. The checkout
 carries the uncommitted spec changes, which are identical on both sides because the base check
 passed. The phase commits nothing and pushes nothing; the first push of each repository on the
 cycle branch sets its upstream, the workspace included (`git push -u origin <name>` when the
