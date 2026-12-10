@@ -284,6 +284,30 @@ seed_staged_spec() {
     [[ "$output" == *"Error: plan pass 1 deleted specs/draft.md in .; plan may not delete or move a spec."* ]]
 }
 
+@test "a pass that deletes an untracked dangling spec link fails with the deletion error" {
+    "$RALPH" init
+    mkdir -p specs
+    ln -s missing.md specs/link.md
+    create_scripted_backend
+    on_iteration 1 'rm -- specs/link.md && echo "note" >> IMPLEMENTATION_PLAN.md'
+
+    run_plan --skip-push -n 2
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"Error: plan pass 1 deleted specs/link.md in .; plan may not delete or move a spec."* ]]
+}
+
+@test "a pass that deletes an untracked non-ASCII spec fails with the deletion error" {
+    "$RALPH" init
+    mkdir -p specs
+    echo "# Café" > specs/café.md
+    create_scripted_backend
+    on_iteration 1 'rm -- specs/café.md && echo "note" >> IMPLEMENTATION_PLAN.md'
+
+    run_plan --skip-push -n 2
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"Error: plan pass 1 deleted specs/café.md in .; plan may not delete or move a spec."* ]]
+}
+
 @test "a pass that edits an untracked spec passes" {
     "$RALPH" init
     seed_untracked_spec

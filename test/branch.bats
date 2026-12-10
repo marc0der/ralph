@@ -339,6 +339,15 @@ MOCK
     [ "$output" = "feat/branch-phase" ]
 }
 
+@test "fallback_branch_name drops the parent and number of a spec directory" {
+    mkdir -p specs/031-checkout
+
+    run ralph_fn fallback_branch_name specs/031-checkout
+
+    [ "$status" -eq 0 ]
+    [ "$output" = "feat/checkout" ]
+}
+
 @test "fallback_branch_name turns a whole sentence goal into one slug" {
     run ralph_fn fallback_branch_name "(Support) A/B tests, WITH retries!"
 
