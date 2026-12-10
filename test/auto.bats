@@ -720,6 +720,60 @@ PLAN
     [[ ! -f .ralph/feature-branch ]]
 }
 
+# Make the branch call, and no other call, exit 1 after its usual reply.
+fail_branch_calls() {
+    mv "$TEST_DIR/bin/claude" "$TEST_DIR/bin/claude-reply"
+    cat > "$TEST_DIR/bin/claude" <<'MOCK'
+#!/usr/bin/env bash
+prompt=$(cat)
+"$(dirname "$0")/claude-reply" <<< "$prompt" || exit
+[[ "$prompt" != *"Branch prompt"* ]]
+MOCK
+    chmod +x "$TEST_DIR/bin/claude"
+}
+
+@test "phase 4 takes the fallback name over an invalid model reply" {
+    seed_branch_resume <<< "- [ ] **open**"
+    MOCK_BRANCH_NAME="wip/mock-branch" run_auto --resume --skip-push
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"4 branch    ran — feat/the-goal in 1 repos (fallback name)"* ]]
+    [[ "$(git branch --show-current)" == "feat/the-goal" ]]
+    local -a runs=(.ralph/logs/*/)
+    jq -e '.branch_source == "fallback"' "${runs[0]}auto.json"
+}
+
+@test "phase 4 takes the fallback name when the branch call exits 1" {
+    seed_branch_resume <<< "- [ ] **open**"
+    fail_branch_calls
+    run_auto --resume --skip-push
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"4 branch    ran — feat/the-goal in 1 repos (fallback name)"* ]]
+    [[ "$(git branch --show-current)" == "feat/the-goal" ]]
+    local -a runs=(.ralph/logs/*/)
+    jq -e '.branch_source == "fallback"' "${runs[0]}auto.json"
+}
+
+@test "phase 4 cuts <name>-2 when the model's name is a local branch" {
+    git branch feat/mock-branch
+    seed_branch_resume <<< "- [ ] **open**"
+    run_auto --resume --skip-push --no-metrics
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"4 branch    ran — feat/mock-branch-2 in 1 repos"* ]]
+    [[ "$(git branch --show-current)" == "feat/mock-branch-2" ]]
+    [[ "$(cat .ralph/feature-branch)" == "feat/mock-branch-2" ]]
+}
+
+@test "phase 4 cuts <name>-2 when the model's name is a branch on origin only" {
+    seed_branch_resume <<< "- [ ] **open**"
+    add_origin . "$BATS_TEST_TMPDIR/workspace.git"
+    git -C "$BATS_TEST_TMPDIR/workspace.git" branch feat/mock-branch main
+    run_auto --resume --skip-push --no-metrics
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"4 branch    ran — feat/mock-branch-2 in 1 repos"* ]]
+    [[ "$(git branch --show-current)" == "feat/mock-branch-2" ]]
+    [[ -z "$(git branch --list feat/mock-branch)" ]]
+}
+
 # --- Checks before plan (specs/031-branch-phase.md §3) ----------------------
 
 # Put the workspace on main, one commit behind a bare origin.
