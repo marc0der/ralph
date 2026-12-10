@@ -1367,6 +1367,38 @@ have_stale_base_repo() {
     return 1
 }
 
+shared_feature_branch() {
+    local repo branch shared=""
+    for repo in "$@"; do
+        on_feature_branch "$repo" || return 1
+        branch=$(repo_branch "$repo")
+        [[ -z "$shared" || "$branch" == "$shared" ]] || return 1
+        shared=$branch
+    done
+    [[ -n "$shared" ]] || return 1
+    echo "$shared"
+}
+
+# List the given repositories with their branches when they are mixed; $1 is the
+# cycle branch, or empty before there is one.
+mixed_branch_listing() {
+    local cycle="$1" repo mixed=false
+    shift
+    for repo in "$@"; do
+        if on_feature_branch "$repo" && [[ "$(repo_branch "$repo")" != "$cycle" ]]; then
+            mixed=true
+        fi
+    done
+    # Without a cycle branch, a feature branch that every repository shares is no mix.
+    if [[ -z "$cycle" ]] && shared_feature_branch "$@" >/dev/null; then
+        mixed=false
+    fi
+    $mixed || return 1
+    for repo in "$@"; do
+        echo "  ${repo#./} $(repo_branch "$repo")"
+    done
+}
+
 # Record the cycle base once; a later build in the same cycle keeps the first base.
 write_cycle_base() {
     [[ -f "$CYCLE_BASE_FILE" ]] && return 0

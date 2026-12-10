@@ -570,3 +570,134 @@ advance_origin() {
     [ "$output" = ". main" ]
     [[ "$stderr" == *"absent.git"* ]]
 }
+
+# Put the workspace and source/a on main.
+two_repos_on_main() {
+    init_repo source/a
+    git branch -M main
+    git -C source/a branch -M main
+}
+
+@test "shared_feature_branch prints the feature branch every repository is on" {
+    two_repos_on_main
+    git checkout --quiet -b feat/x
+    git -C source/a checkout --quiet -b feat/x
+
+    run ralph_fn shared_feature_branch . ./source/a
+
+    [ "$status" -eq 0 ]
+    [ "$output" = "feat/x" ]
+}
+
+@test "shared_feature_branch fails on two different feature branches" {
+    two_repos_on_main
+    git checkout --quiet -b feat/x
+    git -C source/a checkout --quiet -b feat/y
+
+    run ralph_fn shared_feature_branch . ./source/a
+
+    [ "$status" -eq 1 ]
+    [ -z "$output" ]
+}
+
+@test "shared_feature_branch fails when every repository is on its default branch" {
+    two_repos_on_main
+
+    run ralph_fn shared_feature_branch . ./source/a
+
+    [ "$status" -eq 1 ]
+    [ -z "$output" ]
+}
+
+@test "shared_feature_branch fails when the shared name is one repository's default" {
+    two_repos_on_main
+    git checkout --quiet -b develop
+    git -C source/a checkout --quiet -b develop
+    seed_origin_head source/a develop
+
+    run ralph_fn shared_feature_branch . ./source/a
+
+    [ "$status" -eq 1 ]
+    [ -z "$output" ]
+}
+
+@test "mixed_branch_listing lists each repository when one is on a feature branch" {
+    two_repos_on_main
+    git -C source/a checkout --quiet -b feat/x
+
+    run ralph_fn mixed_branch_listing "" . ./source/a
+
+    [ "$status" -eq 0 ]
+    [ "$output" = $'  . main\n  source/a feat/x' ]
+}
+
+@test "mixed_branch_listing finds two different feature branches mixed" {
+    two_repos_on_main
+    git checkout --quiet -b feat/x
+    git -C source/a checkout --quiet -b feat/y
+
+    run ralph_fn mixed_branch_listing "" . ./source/a
+
+    [ "$status" -eq 0 ]
+    [ "$output" = $'  . feat/x\n  source/a feat/y' ]
+}
+
+@test "mixed_branch_listing names a detached repository HEAD" {
+    two_repos_on_main
+    git checkout --quiet -b feat/x
+    git -C source/a checkout --quiet --detach
+
+    run ralph_fn mixed_branch_listing "" . ./source/a
+
+    [ "$status" -eq 0 ]
+    [ "$output" = $'  . feat/x\n  source/a HEAD' ]
+}
+
+@test "mixed_branch_listing passes one feature branch in every repository" {
+    two_repos_on_main
+    git checkout --quiet -b feat/x
+    git -C source/a checkout --quiet -b feat/x
+
+    run ralph_fn mixed_branch_listing "" . ./source/a
+
+    [ "$status" -eq 1 ]
+    [ -z "$output" ]
+}
+
+@test "mixed_branch_listing passes default branches and a detached HEAD" {
+    two_repos_on_main
+    git -C source/a checkout --quiet --detach
+
+    run ralph_fn mixed_branch_listing "" . ./source/a
+
+    [ "$status" -eq 1 ]
+    [ -z "$output" ]
+}
+
+@test "mixed_branch_listing passes the cycle branch beside a default branch" {
+    two_repos_on_main
+    git -C source/a checkout --quiet -b feat/x
+
+    run ralph_fn mixed_branch_listing feat/x . ./source/a
+
+    [ "$status" -eq 1 ]
+    [ -z "$output" ]
+}
+
+@test "mixed_branch_listing refuses a shared feature branch that is not the cycle's" {
+    two_repos_on_main
+    git checkout --quiet -b feat/y
+    git -C source/a checkout --quiet -b feat/y
+
+    run ralph_fn mixed_branch_listing feat/x . ./source/a
+
+    [ "$status" -eq 0 ]
+    [ "$output" = $'  . feat/y\n  source/a feat/y' ]
+}
+
+@test "shared_feature_branch fails when given no repository" {
+    run ralph_fn shared_feature_branch
+
+    [ "$status" -eq 1 ]
+    [ -z "$output" ]
+}
