@@ -363,3 +363,210 @@ MOCK
     [ "$status" -eq 0 ]
     [ "$output" = "feat/ralph-$before" ] || [ "$output" = "feat/ralph-$after" ]
 }
+
+# Write $2 as the feature-branch file of the cycle archived at timestamp $1.
+archive_feature_branch() {
+    mkdir -p ".ralph/$1"
+    printf '%s\n' "$2" > ".ralph/$1/feature-branch"
+}
+
+# Give repository $1 a bare origin at $2 that holds its HEAD as main.
+add_origin() {
+    git -C "$1" branch -M main
+    git clone --quiet --bare "$1" "$2"
+    git -C "$1" remote add origin "$2"
+    git -C "$1" fetch --quiet origin
+}
+
+# Move main of the bare repository $1 ahead by one commit that no clone holds.
+advance_origin() {
+    local commit
+    commit=$(git -C "$1" -c user.name=Origin -c user.email=origin@test.com \
+        commit-tree -p main -m ahead 'main^{tree}')
+    git -C "$1" update-ref refs/heads/main "$commit"
+}
+
+@test "previous_cycle_branch prints the first line of the newest feature-branch file" {
+    archive_feature_branch 20260101-000000 feat/old
+    archive_feature_branch 20260301-000000 $'feat/new\nfeat/second-line'
+    archive_feature_branch 20260201-000000 feat/middle
+    mkdir .ralph/20260401-000000
+    echo feat/current > .ralph/feature-branch
+
+    run ralph_fn previous_cycle_branch
+
+    [ "$status" -eq 0 ]
+    [ "$output" = "feat/new" ]
+}
+
+@test "previous_cycle_branch prints nothing without an archived feature-branch file" {
+    mkdir -p .ralph/20260101-000000
+
+    run ralph_fn previous_cycle_branch
+
+    [ "$status" -eq 0 ]
+    [ -z "$output" ]
+}
+
+@test "have_repo_on_previous_branch prints the first repository on that branch" {
+    init_repo source/a
+    init_repo source/b
+    git -C source/a checkout --quiet -b feat/old
+    git -C source/b checkout --quiet -b feat/old
+    archive_feature_branch 20260101-000000 feat/old
+
+    run ralph_fn have_repo_on_previous_branch
+
+    [ "$status" -eq 0 ]
+    [ "$output" = "./source/a" ]
+}
+
+@test "have_repo_on_previous_branch keeps a repository path that holds a space" {
+    init_repo "source/my repo"
+    git -C "source/my repo" checkout --quiet -b feat/old
+    archive_feature_branch 20260101-000000 feat/old
+
+    run ralph_fn have_repo_on_previous_branch
+
+    [ "$output" = "./source/my repo" ]
+}
+
+@test "have_repo_on_previous_branch checks only the given repositories" {
+    init_repo source/a
+    git -C source/a checkout --quiet -b feat/old
+    archive_feature_branch 20260101-000000 feat/old
+
+    run ralph_fn have_repo_on_previous_branch .
+    [ "$status" -eq 1 ]
+    [ -z "$output" ]
+
+    run ralph_fn have_repo_on_previous_branch . ./source/a
+    [ "$status" -eq 0 ]
+    [ "$output" = "./source/a" ]
+}
+
+@test "have_repo_on_previous_branch fails without an archived feature-branch file" {
+    run ralph_fn have_repo_on_previous_branch
+
+    [ "$status" -eq 1 ]
+    [ -z "$output" ]
+}
+
+@test "have_stale_base_repo prints a repository behind origin/main" {
+    add_origin . "$TEST_DIR/origin.git"
+    advance_origin "$TEST_DIR/origin.git"
+
+    run ralph_fn have_stale_base_repo .
+
+    [ "$status" -eq 0 ]
+    [ "$output" = ". main" ]
+}
+
+@test "have_stale_base_repo checks a detached HEAD" {
+    add_origin . "$TEST_DIR/origin.git"
+    advance_origin "$TEST_DIR/origin.git"
+    git checkout --quiet --detach
+
+    run ralph_fn have_stale_base_repo .
+
+    [ "$output" = ". main" ]
+}
+
+@test "have_stale_base_repo fetches the branch when a tag shares its name" {
+    add_origin . "$TEST_DIR/origin.git"
+    git -C "$TEST_DIR/origin.git" update-ref refs/tags/main main
+    advance_origin "$TEST_DIR/origin.git"
+
+    run ralph_fn have_stale_base_repo .
+
+    [ "$output" = ". main" ]
+}
+
+@test "have_stale_base_repo prints the first stale one of the given repositories" {
+    init_repo source/a
+    init_repo source/b
+    add_origin . "$TEST_DIR/origin.git"
+    add_origin source/a "$TEST_DIR/a.git"
+    add_origin source/b "$TEST_DIR/b.git"
+    advance_origin "$TEST_DIR/a.git"
+    advance_origin "$TEST_DIR/b.git"
+
+    run ralph_fn have_stale_base_repo . ./source/a ./source/b
+
+    [ "$status" -eq 0 ]
+    [ "$output" = "./source/a main" ]
+}
+
+@test "have_stale_base_repo passes a repository ahead of origin/main" {
+    add_origin . "$TEST_DIR/origin.git"
+    git commit --quiet --allow-empty -m local
+
+    run ralph_fn have_stale_base_repo .
+
+    [ "$status" -eq 1 ]
+    [ -z "$output" ]
+}
+
+@test "have_stale_base_repo passes a repository on a feature branch" {
+    add_origin . "$TEST_DIR/origin.git"
+    advance_origin "$TEST_DIR/origin.git"
+    git checkout --quiet -b feat/x
+
+    run ralph_fn have_stale_base_repo .
+
+    [ "$status" -eq 1 ]
+    [ -z "$output" ]
+}
+
+@test "have_stale_base_repo passes a repository without origin" {
+    git branch -M main
+
+    run ralph_fn have_stale_base_repo .
+
+    [ "$status" -eq 1 ]
+    [ -z "$output" ]
+}
+
+@test "have_stale_base_repo passes a detached repository without a default branch" {
+    git branch -M trunk
+    git remote add origin "$TEST_DIR/absent.git"
+    git checkout --quiet --detach
+
+    run ralph_fn have_stale_base_repo .
+
+    [ "$status" -eq 1 ]
+    [ -z "$output" ]
+}
+
+@test "have_stale_base_repo passes a repository without commits" {
+    add_origin . "$TEST_DIR/origin.git"
+    git init --quiet source/new
+    seed_origin_head source/new main
+    git -C source/new remote set-url origin "$TEST_DIR/origin.git"
+
+    run ralph_fn have_stale_base_repo source/new
+
+    [ "$status" -eq 1 ]
+    [ -z "$output" ]
+}
+
+@test "have_stale_base_repo passes when origin lacks the default branch" {
+    add_origin . "$TEST_DIR/origin.git"
+    git -C "$TEST_DIR/origin.git" branch -m main x/main
+
+    run ralph_fn have_stale_base_repo .
+
+    [ "$status" -eq 1 ]
+    [ -z "$output" ]
+}
+
+@test "have_stale_base_repo prints git's error when origin is unreachable" {
+    git branch -M main
+    git remote add origin "$TEST_DIR/absent.git"
+
+    run --separate-stderr ralph_fn have_stale_base_repo .
+
+    [ "$status" -eq 0 ]
+    [ "$output" = ". main" ]
+    [[ "$stderr" == *"absent.git"* ]]
+}

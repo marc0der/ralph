@@ -1315,6 +1315,58 @@ fallback_branch_name() {
     echo "feat/${stem:-ralph-$(date +%Y%m%d)}"
 }
 
+previous_cycle_branch() {
+    local file newest=""
+    # Timestamp directories sort by age, and a glob expands in order.
+    for file in "$ARCHIVE_DIR"/[0-9]*/feature-branch; do
+        if [[ -f "$file" ]]; then
+            newest=$file
+        fi
+    done
+    if [[ -n "$newest" ]]; then
+        head -n 1 "$newest"
+    fi
+}
+
+# Print the first of the given repositories, or of all when none is given, that
+# is on the previous cycle's branch.
+have_repo_on_previous_branch() {
+    local name repo
+    name=$(previous_cycle_branch)
+    while IFS= read -r repo; do
+        if [[ "$(repo_branch "$repo")" == "$name" ]]; then
+            echo "$repo"
+            return 0
+        fi
+    done < <(if (( $# )); then printf '%s\n' "$@"; else repo_state | sed 's/ [^ ]*$//'; fi)
+    return 1
+}
+
+# Print '<repo> <default>' for the first of the given repositories that the
+# branch phase cannot cut from; see specs/031-branch-phase.md §3.
+have_stale_base_repo() {
+    local repo default output status
+    for repo in "$@"; do
+        on_feature_branch "$repo" && continue
+        git -C "$repo" remote get-url origin >/dev/null 2>&1 || continue
+        default=$(default_branch "$repo") || continue
+        git -C "$repo" rev-parse -q --verify HEAD >/dev/null || continue
+        # The full ref: a bare name also matches a tag, or a branch such as x/main.
+        if ! output=$(git -C "$repo" fetch --quiet origin "refs/heads/$default" 2>&1); then
+            status=0
+            git -C "$repo" ls-remote --exit-code --heads origin "refs/heads/$default" \
+                >/dev/null 2>&1 || status=$?
+            (( status == 2 )) && continue
+            echo "$output" >&2
+        elif git -C "$repo" merge-base --is-ancestor "refs/remotes/origin/$default" HEAD; then
+            continue
+        fi
+        echo "$repo $default"
+        return 0
+    done
+    return 1
+}
+
 # Record the cycle base once; a later build in the same cycle keeps the first base.
 write_cycle_base() {
     [[ -f "$CYCLE_BASE_FILE" ]] && return 0
