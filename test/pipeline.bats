@@ -1989,3 +1989,91 @@ HOOK
     [[ "$prompt" == *"Never run \`git push\`"* ]]
     [[ "$prompt" != *'git -C <toplevel> push'* ]]
 }
+
+# --- Push guard ---
+
+# A workspace on main with an empty origin, in a cycle that works on feat/x.
+guarded_workspace() {
+    "$RALPH" init
+    seed_open_item
+    git branch -M main
+    git init --bare --quiet "$TEST_DIR/remote.git"
+    git remote add origin "$TEST_DIR/remote.git"
+    mkdir -p .ralph
+    echo feat/x > .ralph/feature-branch
+    create_nested_push_backend
+}
+
+@test "push guard fails a build or fix pass on main and pushes nothing" {
+    guarded_workspace
+
+    local mode
+    for mode in build fix; do
+        MOCK_NESTED_REPOS="." PATH="$TEST_DIR/bin:$PATH" run "$RALPH" "$mode" -n 1
+        [ "$status" -eq 1 ]
+        [[ "$output" == *"Error: . is on main, but this cycle works on feat/x; Ralph does not push it."* ]]
+        [[ "$output" == *"Move the commits to feat/x in ., then run 'ralph auto --resume'."* ]]
+        [[ -z "$(git ls-remote origin)" ]]
+    done
+}
+
+@test "push guard goes with the push under --skip-push and --dry-run" {
+    guarded_workspace
+
+    MOCK_NESTED_REPOS="." PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build -n 1 --skip-push
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"does not push it."* ]]
+
+    run "$RALPH" build --dry-run -n 1
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"[dry-run] Would run: git push origin main"* ]]
+    [[ "$output" != *"does not push it."* ]]
+}
+
+@test "push guard lets a build on a feature branch push" {
+    guarded_workspace
+    git checkout --quiet -b feat/x
+
+    MOCK_NESTED_REPOS="." PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build -n 1
+    [ "$status" -eq 0 ]
+    [[ "$(git --git-dir="$TEST_DIR/remote.git" rev-parse feat/x)" == "$(git rev-parse HEAD)" ]]
+}
+
+@test "push guard refuses a nested default branch before any push" {
+    guarded_workspace
+    git checkout --quiet -b feat/x
+    nested_push_repo src/a
+    nested_push_repo src/svc
+    git -C src/svc checkout --quiet -B main
+
+    MOCK_NESTED_REPOS="src/a src/svc" PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build -n 1
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"Error: ./src/svc is on main, but this cycle works on feat/x; Ralph does not push it."* ]]
+    [[ -z "$(git ls-remote origin)" ]]
+    [[ -z "$(git -C src/a ls-remote origin)" ]]
+    [[ -z "$(git -C src/svc ls-remote origin)" ]]
+}
+
+@test "push guard ignores a default branch that the pass does not push" {
+    guarded_workspace
+    git remote remove origin
+    nested_push_repo src/idle
+    git -C src/idle checkout --quiet -B main
+
+    MOCK_NESTED_REPOS="." PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build -n 1
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"No 'origin' remote — skipping push."* ]]
+}
+
+@test "a default branch is pushed when no cycle branch is recorded" {
+    "$RALPH" init
+    seed_open_item
+    add_bare_origin
+    # Not main: a host's global pre-push hook can refuse that push.
+    git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/push-branch
+    create_nested_push_backend
+
+    MOCK_NESTED_REPOS="." PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build -n 1
+    [ "$status" -eq 0 ]
+    [[ "$(git --git-dir="$TEST_DIR/remote.git" rev-parse push-branch)" == "$(git rev-parse HEAD)" ]]
+}

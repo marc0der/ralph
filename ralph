@@ -1685,6 +1685,22 @@ push_cycle_repos() {
     done < <(cycle_push_set)
 }
 
+# Print '<repo> <default>' for the first repository that this push would send on
+# its default branch.
+have_default_branch_push() {
+    local repo branch
+    while IFS= read -r repo; do
+        git -C "$repo" remote get-url origin >/dev/null 2>&1 || continue
+        # A detached HEAD reads as 'HEAD', which is never a default branch.
+        branch=$(repo_branch "$repo")
+        if [[ "$branch" == "$(default_branch "$repo")" ]]; then
+            echo "$repo $branch"
+            return 0
+        fi
+    done < <(echo .; cycle_push_set)
+    return 1
+}
+
 # List the paths the cycle changed, relative to the workspace root, one per line.
 # A repository commitless at the base or created after it counts all its tracked files.
 cycle_changed_files() {
@@ -3398,6 +3414,14 @@ cmd_loop() {
                 $skip_push || push_cycle_repos true "$quiet"
                 echo "[dry-run] Would run: git push origin $current_branch"
             elif ! $skip_push; then
+                local default_push
+                if [[ -f "$FEATURE_BRANCH_FILE" ]] && default_push=$(have_default_branch_push); then
+                    local cycle_branch repo="${default_push% *}"
+                    cycle_branch=$(head -n 1 "$FEATURE_BRANCH_FILE")
+                    echo "Error: $repo is on ${default_push##* }, but this cycle works on $cycle_branch; Ralph does not push it." >&2
+                    echo "Move the commits to $cycle_branch in $repo, then run 'ralph auto --resume'." >&2
+                    exit 1
+                fi
                 push_cycle_repos false "$quiet" || exit 1
                 if ! git remote get-url origin >/dev/null 2>&1; then
                     echo "No 'origin' remote — skipping push."
