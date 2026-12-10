@@ -30,7 +30,7 @@ config.
 The full verification command, the same checks CI runs:
 
 ```bash
-shellcheck ralph install.sh test/*.bats test/test_helper.bash && bats test/
+shellcheck ralph install.sh test/*.bats test/test_helper.bash && bats --jobs "$(getconf _NPROCESSORS_ONLN)" test/
 ```
 
 While you iterate:
@@ -40,8 +40,9 @@ bats test/review.bats                              # one file
 bats test/review.bats -f "review fails with no shipped items"   # one test
 ```
 
-The sandbox has `bats`, `shellcheck` and mikefarah `yq` v4. Tests that need `yq` skip when it is
-missing, so a green run without it proves less than it shows.
+`bats --jobs` needs GNU `parallel`; without it, bats runs no tests and fails. The sandbox has
+`bats`, `shellcheck` and mikefarah `yq` v4. Tests that need `yq` skip when it is missing, so a
+green run without it proves less than it shows.
 
 ## Branch
 
