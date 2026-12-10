@@ -1416,11 +1416,23 @@ mixed_branch_listing() {
     done
 }
 
+print_previous_branch_error() {
+    local repo="$1"
+    echo "Error: $repo is still on $(previous_cycle_branch), the previous cycle's branch." >&2
+    echo "Check out $(default_branch "$repo" || echo 'another branch') in $repo, then run 'ralph auto --resume'." >&2
+}
+
+print_stale_base_error() {
+    local repo="$1" default="$2"
+    echo "Error: $repo is not at origin/$default; the branch phase cuts the feature branch from there." >&2
+    echo "Pull or push $default in $repo, then run 'ralph auto --resume'." >&2
+}
+
 # Decide what the branch phase has left to cut. It returns through globals, so
 # call it outside a command substitution. $1 is the goal; $2 is the cycle branch,
 # or empty before there is one.
 branch_cut_set() {
-    local cycle="$2" repo previous listing goal_owner stale default
+    local cycle="$2" repo listing goal_owner stale default
     local -a members unchecked=()
     BRANCH_TO_CUT=()
     BRANCH_STATE=""
@@ -1428,9 +1440,7 @@ branch_cut_set() {
     mapfile -t members < <(branch_repo_set)
 
     if repo=$(have_repo_on_previous_branch "${members[@]}"); then
-        previous=$(previous_cycle_branch)
-        echo "Error: $repo is still on $previous, the previous cycle's branch." >&2
-        echo "Check out $(default_branch "$repo" || echo 'another branch') in $repo, then run 'ralph auto --resume'." >&2
+        print_previous_branch_error "$repo"
         BRANCH_STATE="refused — $repo on the previous cycle's branch"
         return 4
     fi
@@ -1463,8 +1473,7 @@ branch_cut_set() {
     if (( ${#unchecked[@]} )) && stale=$(have_stale_base_repo "${unchecked[@]}"); then
         repo=${stale% *}
         default=${stale##* }
-        echo "Error: $repo is not at origin/$default; the branch phase cuts the feature branch from there." >&2
-        echo "Pull or push $default in $repo, then run 'ralph auto --resume'." >&2
+        print_stale_base_error "$repo" "$default"
         # shellcheck disable=SC2034  # returned to the caller
         BRANCH_STATE="refused — $repo not at origin/$default"
         return 3
