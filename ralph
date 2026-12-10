@@ -1399,6 +1399,31 @@ mixed_branch_listing() {
     done
 }
 
+# Succeed when a given repository holds branch $1, locally or on origin.
+have_branch_name() {
+    local name="$1" repo
+    shift
+    for repo in "$@"; do
+        git -C "$repo" show-ref -q --verify "refs/heads/$name" && return 0
+        git -C "$repo" remote get-url origin >/dev/null 2>&1 || continue
+        # The full ref: a bare name also matches a branch such as x/<name>.
+        [[ -n "$(git -C "$repo" ls-remote --heads origin "refs/heads/$name")" ]] && return 0
+    done
+    return 1
+}
+
+# Print $1, with the first suffix from -2 on that frees it in the given repositories.
+free_branch_name() {
+    local name="$1" candidate="$1" suffix=2 previous
+    shift
+    previous=$(previous_cycle_branch)
+    while [[ "$candidate" == "$previous" ]] || have_branch_name "$candidate" "$@"; do
+        candidate="$name-$suffix"
+        suffix=$((suffix + 1))
+    done
+    echo "$candidate"
+}
+
 # Record the cycle base once; a later build in the same cycle keeps the first base.
 write_cycle_base() {
     [[ -f "$CYCLE_BASE_FILE" ]] && return 0

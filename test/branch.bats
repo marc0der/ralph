@@ -701,3 +701,83 @@ two_repos_on_main() {
     [ "$status" -eq 1 ]
     [ -z "$output" ]
 }
+
+@test "free_branch_name prints a name that nothing holds" {
+    add_origin . "$TEST_DIR/origin.git"
+
+    run ralph_fn free_branch_name feat/x .
+
+    [ "$status" -eq 0 ]
+    [ "$output" = "feat/x" ]
+}
+
+@test "free_branch_name counts past each local branch that has the name" {
+    git branch feat/x
+
+    run ralph_fn free_branch_name feat/x .
+    [ "$output" = "feat/x-2" ]
+
+    git branch feat/x-2
+
+    run ralph_fn free_branch_name feat/x .
+    [ "$output" = "feat/x-3" ]
+}
+
+@test "free_branch_name appends -2 when origin holds the name" {
+    add_origin . "$TEST_DIR/origin.git"
+    git -C "$TEST_DIR/origin.git" branch feat/x main
+
+    run ralph_fn free_branch_name feat/x .
+
+    [ "$status" -eq 0 ]
+    [ "$output" = "feat/x-2" ]
+}
+
+@test "free_branch_name passes a branch on origin that only ends in the name" {
+    add_origin . "$TEST_DIR/origin.git"
+    git -C "$TEST_DIR/origin.git" branch x/feat/x main
+
+    run ralph_fn free_branch_name feat/x .
+
+    [ "$output" = "feat/x" ]
+}
+
+@test "free_branch_name appends -2 for the previous cycle's branch" {
+    archive_feature_branch 20260101-000000 feat/x
+
+    run ralph_fn free_branch_name feat/x .
+
+    [ "$status" -eq 0 ]
+    [ "$output" = "feat/x-2" ]
+}
+
+@test "free_branch_name frees the name in every given repository only" {
+    init_repo source/a
+    init_repo source/b
+    git -C source/a branch feat/x
+    git -C source/b branch feat/x-2
+
+    run ralph_fn free_branch_name feat/x . ./source/a ./source/b
+    [ "$output" = "feat/x-3" ]
+
+    run ralph_fn free_branch_name feat/x . ./source/b
+    [ "$output" = "feat/x" ]
+}
+
+@test "free_branch_name skips origin in a repository without one" {
+    run --separate-stderr ralph_fn free_branch_name feat/x .
+
+    [ "$status" -eq 0 ]
+    [ "$output" = "feat/x" ]
+    [ -z "$stderr" ]
+}
+
+@test "free_branch_name prints git's error and keeps the name when origin is unreachable" {
+    git remote add origin "$TEST_DIR/absent.git"
+
+    run --separate-stderr ralph_fn free_branch_name feat/x .
+
+    [ "$status" -eq 0 ]
+    [ "$output" = "feat/x" ]
+    [[ "$stderr" == *"absent.git"* ]]
+}
