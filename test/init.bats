@@ -31,6 +31,7 @@ load test_helper
     grep -qxF "PROMPT_build.md" .gitignore
     grep -qxF "PROMPT_review.md" .gitignore
     grep -qxF "PROMPT_retro.md" .gitignore
+    grep -qxF "PROMPT_branch.md" .gitignore
 }
 
 @test "init adds entries to existing .gitignore" {
@@ -80,6 +81,20 @@ load test_helper
     [[ -f "PROMPT_review.md" ]]
     [[ -f "PROMPT_retro.md" ]]
     cmp "PROMPT_retro.md" "$RALPH_CONFIG_DIR/prompts/retro.md"
+    cmp "PROMPT_branch.md" "$RALPH_CONFIG_DIR/prompts/branch.md"
+}
+
+@test "install.sh installs the branch prompt" {
+    RALPH_BIN_DIR="$TEST_DIR/install-bin" run "$BATS_TEST_DIRNAME/../install.sh"
+    [[ "$status" -eq 0 ]]
+    cmp "$BATS_TEST_DIRNAME/../prompts/branch.md" "$RALPH_CONFIG_DIR/prompts/branch.md"
+}
+
+@test "the branch prompt states the name types and ends with both blocks" {
+    local prompt="$BATS_TEST_DIRNAME/../prompts/branch.md"
+    grep -qF "Write the name as \`<type>/<slug>\`." "$prompt"
+    grep -qF "\`feat\`, \`fix\`, \`docs\`, \`refactor\`, \`perf\`, \`test\`, \`build\`, \`ci\`, \`chore\`." "$prompt"
+    [[ "$(tail -n 9 "$prompt")" == $'<goal>\n{{GOAL_TEXT}}\n</goal>\n\n## Open items\n\n<items>\n{{OPEN_ITEMS}}\n</items>' ]]
 }
 
 @test "init without --prompts does not create prompt files" {

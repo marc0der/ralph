@@ -1046,6 +1046,10 @@ PASS
     grep '\*\*Exclude loop artifacts\*\*' "$BATS_TEST_DIRNAME/../prompts/build.md" | grep -qF "\`PROMPT_retro.md\`"
 }
 
+@test "the build prompt lists the branch prompt as a loop artifact" {
+    grep '\*\*Exclude loop artifacts\*\*' "$BATS_TEST_DIRNAME/../prompts/build.md" | grep -qF "\`PROMPT_branch.md\`"
+}
+
 @test "the config template carries a retro section with a sonnet model" {
     awk '/^retro:/ { found = 1; next } /^[a-z]/ { found = 0 } found' "$BATS_TEST_DIRNAME/../templates/config.yaml" > "$TEST_DIR/retro-section.yaml"
     grep -qxF '  # model: sonnet' "$TEST_DIR/retro-section.yaml"
