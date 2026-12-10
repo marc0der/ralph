@@ -334,6 +334,9 @@ Auto options:
                        archive and init never re-run, so repair a failed phase
                        by hand before resuming
       --force          Run outside a container, for a runner already isolated
+      --no-branch      Skip the branch phase, so the cycle stays on the current branch;
+                       overrides enabled: true
+      --branch         Run the branch phase; overrides enabled: false
   auto does not accept -n/--iterations; each phase resolves its own count
 
 Options:
@@ -3487,9 +3490,10 @@ cmd_auto() {
     local quiet=""
     local resume=false
     local force=false
+    local branch_enabled=""
 
     local args
-    args=$(getopt -o n:g:m:b:e:qyh --long iterations:,goal:,model:,backend:,effort:,skip-push,push,dry-run,no-metrics,metrics,quiet,verbose,yes,help,resume,force -n 'ralph auto' -- "$@")
+    args=$(getopt -o n:g:m:b:e:qyh --long iterations:,goal:,model:,backend:,effort:,skip-push,push,dry-run,no-metrics,metrics,quiet,verbose,yes,help,resume,force,branch,no-branch -n 'ralph auto' -- "$@")
     eval set -- "$args"
 
     while true; do
@@ -3523,6 +3527,12 @@ cmd_auto() {
             -y|--yes)      shift ;;
             --resume)      resume=true;     shift ;;
             --force)       force=true;      shift ;;
+            --no-branch)
+                reject_opposed_flag "$branch_enabled" false --no-branch --branch
+                branch_enabled=false; shift ;;
+            --branch)
+                reject_opposed_flag "$branch_enabled" true --branch --no-branch
+                branch_enabled=true;  shift ;;
             -h|--help)     usage ;;
             --)            shift; break ;;
         esac
@@ -3714,6 +3724,9 @@ cmd_auto() {
         false) child_flags+=(--verbose) ;;
     esac
 
+    [[ -n $branch_enabled ]] || branch_enabled=$(config_get branch enabled)
+    branch_enabled="${branch_enabled:-true}"
+
     # Dry run (§8). Print the seven phases and, for each loop phase, the exact
     # child command line auto would invoke with the resolved goal/model/backend.
     # Evaluate no guard and invoke no phase: a dry run that moved the plan is the
@@ -3788,7 +3801,7 @@ cmd_auto() {
                     exit 1
                 fi ;;
             branch)
-                if [[ $(config_get branch enabled) == false ]]; then
+                if ! $branch_enabled; then
                     phase_state[phase_num]="skipped — disabled"; continue
                 elif ! have_open_items; then
                     phase_state[phase_num]="skipped — no open items"; continue

@@ -64,6 +64,8 @@ assert_resume_refuses_detached_dirty_specs() {
     [[ "$output" == *"Auto options:"* ]]
     [[ "$output" == *"--resume"* ]]
     [[ "$output" == *"--force"* ]]
+    [[ "$output" == *"      --no-branch      Skip the branch phase"* ]]
+    [[ "$output" == *"      --branch         Run the branch phase; overrides enabled: false"* ]]
     [[ "$output" == *"does not accept -n/--iterations"* ]]
 }
 
@@ -108,6 +110,12 @@ assert_resume_refuses_detached_dirty_specs() {
     DEVCONTAINER=true run "$RALPH" auto --dry-run --skip-push --push -g "the goal"
     [[ "$status" -eq 1 ]]
     [[ "$output" == *"Error: --push cannot be combined with --skip-push."* ]]
+    DEVCONTAINER=true run "$RALPH" auto --dry-run --no-branch --branch -g "the goal"
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"Error: --branch cannot be combined with --no-branch."* ]]
+    DEVCONTAINER=true run "$RALPH" auto --dry-run --branch --no-branch -g "the goal"
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"Error: --no-branch cannot be combined with --branch."* ]]
 }
 
 @test "auto -v exits 1 with the getopt message" {
@@ -558,6 +566,29 @@ PLAN
     seed_resume_state 4
     run_auto --resume --skip-push --no-metrics
     [[ "$output" == *"4 branch    skipped — disabled"* ]]
+}
+
+@test "--no-branch skips phase 4 and build commits the specs on the current branch" {
+    git branch -M main
+    create_committing_backend
+    mkdir -p specs
+    echo "draft" > specs/x.md
+    run_auto --no-branch --skip-push --no-metrics
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"4 branch    skipped — disabled"* ]]
+    [[ "$(git branch --show-current)" == "main" ]]
+    [[ "$(git log --format=%s main -- specs/x.md)" == "docs(specs): record plan decisions" ]]
+    [[ ! -f .ralph/feature-branch ]]
+}
+
+@test "--branch runs phase 4 over enabled: false" {
+    require_yq_or_skip
+    printf 'branch:\n  enabled: false\n' > ralph.yaml
+    seed_branch_resume <<< "- [ ] **open**"
+    run_auto --resume --branch --skip-push --no-metrics
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"4 branch    ran — feat/mock-branch in 1 repos"* ]]
+    [[ "$(git branch --show-current)" == "feat/mock-branch" ]]
 }
 
 @test "phase 4 is skipped when the plan holds no open item" {
