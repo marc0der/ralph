@@ -551,6 +551,20 @@ interrupt_at_checkout() {
     chmod +x .git/hooks/post-checkout
 }
 
+# Stop a resume with an mktemp stub at write number $1 of auto.json.
+resume_interrupted_at_auto_json_write() {
+    cat > "$TEST_DIR/bin/mktemp" <<STUB
+#!/usr/bin/env bash
+if [[ "\$*" == *auto.json.* ]]; then
+    echo >> "$BATS_TEST_TMPDIR/auto-json-writes"
+    (( \$(wc -l < "$BATS_TEST_TMPDIR/auto-json-writes") != $1 )) || kill -TERM 0
+fi
+exec "$(command -v mktemp)" "\$@"
+STUB
+    chmod +x "$TEST_DIR/bin/mktemp"
+    resume_in_own_group
+}
+
 @test "phase 4 cuts the model's branch ahead of the first build" {
     git branch -M main
     create_committing_backend
@@ -1511,6 +1525,44 @@ MOCK
     run_auto --resume --skip-push --no-metrics
     [[ "$status" -eq 0 ]]
     [[ "$output" == *"4 branch    ran — feat/the-goal in 1 repos (fallback name)"$'\n'* ]]
+}
+
+@test "a resume after an interrupted cut records the repositories cut before it" {
+    command -v setsid >/dev/null || skip "setsid is not on PATH"
+    seed_branch_resume_in_source_a
+    interrupt_at_checkout
+    MOCK_BRANCH_NAME="wip/mock-branch" resume_in_own_group
+    [[ "$status" -eq 130 ]]
+    local -a runs=(.ralph/logs/*/)
+    local json="${runs[0]}auto.json"
+    jq -e '[.feature_branch, .branch_source, .branched_repos] == ["feat/the-goal", "fallback", ["."]]' "$json"
+
+    rm .git/hooks/post-checkout
+    run_auto --resume --skip-push
+    [[ "$status" -eq 0 ]]
+    jq -e '[.feature_branch, .branch_source, .branched_repos]
+        == ["feat/the-goal", "fallback", [".", "./source/a"]]' "$json"
+}
+
+@test "an interrupt after a failed cut records each cut repository once" {
+    command -v setsid >/dev/null || skip "setsid is not on PATH"
+    seed_branch_resume_in_source_a
+    git -C source/a branch feat
+    # The first write opens phase 4; the second is the report of the failed cut.
+    resume_interrupted_at_auto_json_write 2
+    [[ "$status" -eq 130 ]]
+    local -a runs=(.ralph/logs/*/)
+    jq -e '.branched_repos == ["."]' "${runs[0]}auto.json"
+}
+
+@test "an interrupt before the cut records no inherited branch name" {
+    command -v setsid >/dev/null || skip "setsid is not on PATH"
+    seed_branch_resume <<< "- [ ] **open**"
+    echo "feat/the-goal" > .ralph/feature-branch
+    BRANCH_NAME=main BRANCH_TO_CUT=. resume_interrupted_at_auto_json_write 1
+    [[ "$status" -eq 130 ]]
+    local -a runs=(.ralph/logs/*/)
+    jq -e '[.feature_branch, .branched_repos] == [null, null]' "${runs[0]}auto.json"
 }
 
 @test "a resume keeps the recorded feature_branch over an edited branch file" {

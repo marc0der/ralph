@@ -3739,11 +3739,35 @@ cmd_auto() {
         [[ -n $auto_resume_notice ]] && echo "$auto_resume_notice" >&2
         return 0
     }
+    record_branch_fields() {
+        local branched
+        # A refusal before there is a name, or a failed write, records none.
+        [[ -n $BRANCH_NAME && -f $FEATURE_BRANCH_FILE ]] || return 0
+        auto_feature_branch=${auto_feature_branch:-$BRANCH_NAME}
+        # No source means the name came from the branch file.
+        auto_branch_source=${auto_branch_source:-${BRANCH_SOURCE:-existing}}
+        # The guard keeps 'set -u' quiet about an empty array before Bash 4.4.
+        if branched=$(jq -cn --argjson kept "$auto_branched_repos" '($kept // []) + $ARGS.positional' \
+            --args ${BRANCH_CUT[@]+"${BRANCH_CUT[@]}"} 2>/dev/null); then
+            auto_branched_repos=$branched
+        fi
+        # A later interrupt must not append these repositories again.
+        BRANCH_TO_CUT=()
+    }
     # Interrupt (§5). Ctrl-C reaches the whole process group, so the child exits
     # 130 under its own trap and auto records the phase in flight, prints the
     # report and exits 130. A signal to auto alone defers until the child
     # returns (§5 known hazard, §13 fix).
-    trap 'phase_state[phase_num]="interrupted"; phase_exit[phase_num]=130; write_auto_state "$phase_num" "$phase" 130 "${run_dir:-$recorded_run}" "${BRANCH_SOURCE:-$auto_name_source}"; auto_report; exit 130' SIGINT SIGTERM
+    trap 'phase_state[phase_num]="interrupted"; phase_exit[phase_num]=130
+        write_auto_state "$phase_num" "$phase" 130 "${run_dir:-$recorded_run}" "${BRANCH_SOURCE:-$auto_name_source}"
+        if [[ $phase == branch ]]; then
+            BRANCH_CUT=()
+            for repo in ${BRANCH_TO_CUT[@]+"${BRANCH_TO_CUT[@]}"}; do
+                [[ $(repo_branch "$repo") != "$BRANCH_NAME" ]] || BRANCH_CUT+=("$repo")
+            done
+            record_branch_fields
+        fi
+        auto_report; exit 130' SIGINT SIGTERM
 
     # Resume entry (§5). A plain run starts at phase 1 and clears any stale
     # state file. --resume re-enters at the recorded phase, floored at
@@ -3883,6 +3907,9 @@ cmd_auto() {
     # failure auto records the state file and exits 1.
     local phase_num=0 phase child_exit
     BRANCH_SOURCE=""
+    BRANCH_NAME=""
+    BRANCH_CUT=()
+    BRANCH_TO_CUT=()
     for phase in "${RALPH_PHASES[@]}"; do
         phase_num=$((phase_num + 1))
 
@@ -3988,16 +4015,7 @@ cmd_auto() {
             # A stale base resumes at plan, so the plan reads the pulled code.
             [[ $child_exit -ne 3 ]] || resume_at=$((phase_num - 1))
             [[ $child_exit -eq 0 ]] || child_exit=1
-            # A refusal before there is a name, or a failed write, records none.
-            if [[ -n $BRANCH_NAME && -f $FEATURE_BRANCH_FILE ]]; then
-                local branched
-                auto_feature_branch=${auto_feature_branch:-$BRANCH_NAME}
-                # No source means the name came from the branch file.
-                auto_branch_source=${auto_branch_source:-${BRANCH_SOURCE:-existing}}
-                # The guard keeps 'set -u' quiet about an empty array before Bash 4.4.
-                branched=$(jq -cn --argjson kept "$auto_branched_repos" '($kept // []) + $ARGS.positional' \
-                    --args ${BRANCH_CUT[@]+"${BRANCH_CUT[@]}"} 2>/dev/null) && auto_branched_repos=$branched
-            fi
+            record_branch_fields
             auto_name_source=${BRANCH_SOURCE:-$auto_name_source}
             # A resume reads the name from the branch file, so only the kept source says fallback.
             if [[ -z $BRANCH_SOURCE && $auto_name_source == fallback && $BRANCH_STATE == "ran — "* ]]; then
