@@ -1218,3 +1218,134 @@ Pull or push main in ./source/a, then run 'ralph auto --resume'." ]
     [ "$output" = $'code=0\nstate=\nname=\ncut=.\ncut=./source/a' ]
     [ -z "$stderr" ]
 }
+
+# Run run_branch_phase in this shell as a caller does, then print what it sets.
+# The arguments are its own; the goal defaults to a sentence.
+branch_phase() {
+    local call
+    printf -v call ' %q' "${1:-a goal}" "${2:-}" "${3:-}" "${4:-}" "${5:-}"
+    run --separate-stderr ralph_fn eval "code=0
+        BRANCH_SOURCE=stale BRANCH_CUT=(stale)
+        run_branch_phase$call || code=\$?
+        printf 'code=%s\nstate=%s\nname=%s\nsource=%s\ncut=%s\n' \"\$code\" \
+            \"\$BRANCH_STATE\" \"\$BRANCH_NAME\" \"\$BRANCH_SOURCE\" \"\${BRANCH_CUT[*]}\""
+}
+
+record_cycle_branch() {
+    mkdir -p .ralph
+    echo "$1" > .ralph/feature-branch
+}
+
+@test "run_branch_phase writes the model's name to .ralph/feature-branch" {
+    create_naming_backend
+
+    branch_phase "a goal" "$TEST_DIR/run/branch" "" sonnet high
+
+    [[ "$output" == $'code=0\nstate=\nname=feat/mock-branch\nsource=model\n'* ]]
+    [ "$(cat .ralph/feature-branch)" = "feat/mock-branch" ]
+    [[ "$(paste -sd' ' - < mock-args)" == *"--model sonnet --verbose --effort high"* ]]
+    [ -s run/branch/metrics.jsonl ]
+}
+
+@test "run_branch_phase falls back to a name from the goal when the model call fails" {
+    create_naming_backend
+    mkdir specs
+    echo "the flow" > specs/012-checkout-flow.md
+
+    MOCK_EXIT=1 branch_phase specs/012-checkout-flow.md
+
+    [[ "$output" == $'code=0\nstate=\nname=feat/checkout-flow\nsource=fallback\n'* ]]
+    [ "$(cat .ralph/feature-branch)" = "feat/checkout-flow" ]
+}
+
+@test "run_branch_phase suffixes a name that a repository to cut holds" {
+    create_naming_backend
+    plan_in_source_a
+    git -C source/a branch feat/mock-branch
+
+    branch_phase
+
+    [[ "$output" == *$'name=feat/mock-branch-2\nsource=model\n'* ]]
+    [ "$(cat .ralph/feature-branch)" = "feat/mock-branch-2" ]
+}
+
+@test "run_branch_phase keeps the recorded name and calls no model" {
+    create_naming_backend
+    plan_in_source_a
+    git checkout --quiet -b feat/x
+    git -C source/a branch feat/x
+    record_cycle_branch feat/x
+
+    branch_phase
+
+    [[ "$output" == $'code=0\nstate=\nname=feat/x\nsource=\n'* ]]
+    [ "$(cat .ralph/feature-branch)" = "feat/x" ]
+    [ ! -e mock-args ]
+}
+
+@test "run_branch_phase records the branch every repository is already on" {
+    create_naming_backend
+    plan_in_source_a
+    git checkout --quiet -b feat/y
+    git -C source/a checkout --quiet -b feat/y
+
+    branch_phase
+
+    [ "$output" = $'code=0\nstate=skipped — already on feat/y\nname=feat/y\nsource=existing\ncut=' ]
+    [ "$(cat .ralph/feature-branch)" = "feat/y" ]
+    [ ! -e mock-args ]
+}
+
+@test "run_branch_phase sets no source when every repository is on the recorded branch" {
+    create_naming_backend
+    git checkout --quiet -b feat/x
+    record_cycle_branch feat/x
+
+    branch_phase
+
+    [ "$output" = $'code=0\nstate=skipped — already on feat/x\nname=feat/x\nsource=\ncut=' ]
+}
+
+@test "run_branch_phase asks the model when the recorded name is empty" {
+    create_naming_backend
+    record_cycle_branch ""
+
+    branch_phase
+
+    [[ "$output" == *$'name=feat/mock-branch\nsource=model\n'* ]]
+    [ "$(cat .ralph/feature-branch)" = "feat/mock-branch" ]
+}
+
+@test "run_branch_phase records nothing for a mixed set" {
+    create_naming_backend
+    plan_in_source_a
+    git -C source/a checkout --quiet -b feat/x
+
+    branch_phase
+
+    [ "$output" = $'code=4\nstate=refused — mixed branches\nname=\nsource=\ncut=' ]
+    [ ! -e .ralph/feature-branch ]
+    [ ! -e mock-args ]
+}
+
+@test "run_branch_phase returns 3 for a stale nested repository and records nothing" {
+    create_naming_backend
+    plan_in_source_a
+    add_origin source/a "$TEST_DIR/a.git"
+    advance_origin "$TEST_DIR/a.git"
+
+    branch_phase
+
+    [[ "$output" == "code=3"* ]]
+    [ ! -e .ralph/feature-branch ]
+    [ ! -e mock-args ]
+}
+
+@test "run_branch_phase fails when it cannot write the branch file" {
+    create_naming_backend
+    mkdir -p .ralph/feature-branch
+
+    branch_phase
+
+    [[ "$output" == $'code=1\nstate=failed — exit 1\n'* ]]
+}

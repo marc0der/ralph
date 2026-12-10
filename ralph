@@ -31,6 +31,8 @@ RALPH_SELF="$(cd -P "$(dirname "$RALPH_SELF")" && pwd)/$(basename "$RALPH_SELF")
 AUTO_STATE_FILE="$ARCHIVE_DIR/auto-state"
 # HEAD of every repository before the cycle's first build (specs/015-one-shot-review.md §3).
 CYCLE_BASE_FILE="$ARCHIVE_DIR/cycle-base"
+# The cycle's feature branch, one line (specs/031-branch-phase.md §3 Terms).
+FEATURE_BRANCH_FILE="$ARCHIVE_DIR/feature-branch"
 # The cycle-spanning learnings file and its one-step undo (specs/021-retro-phase.md §3, §4).
 LEARNINGS_FILE="$ARCHIVE_DIR/learnings.md"
 LEARNINGS_PREV_FILE="$ARCHIVE_DIR/learnings.prev.md"
@@ -1574,6 +1576,40 @@ branch_model_name() {
 
     [[ -n "$name" ]] || return 1
     echo "$name"
+}
+
+# Find or name the cycle branch and record it. It returns through globals, as
+# branch_cut_set does. The arguments are those of branch_model_name.
+run_branch_phase() {
+    local goal="$1" cycle=""
+    # shellcheck disable=SC2034  # returned to the caller
+    BRANCH_SOURCE=""
+    # shellcheck disable=SC2034  # returned to the caller
+    BRANCH_CUT=()
+    if [[ -f "$FEATURE_BRANCH_FILE" ]]; then
+        cycle=$(head -n 1 "$FEATURE_BRANCH_FILE")
+    fi
+    branch_cut_set "$goal" "$cycle" || return
+
+    if (( ${#BRANCH_TO_CUT[@]} == 0 )); then
+        [[ -n "$cycle" ]] || BRANCH_SOURCE=existing
+    elif [[ -z "$cycle" ]]; then
+        if BRANCH_NAME=$(branch_model_name "$@"); then
+            BRANCH_SOURCE=model
+        else
+            BRANCH_NAME=$(fallback_branch_name "$goal")
+            # shellcheck disable=SC2034  # returned to the caller
+            BRANCH_SOURCE=fallback
+        fi
+        BRANCH_NAME=$(free_branch_name "$BRANCH_NAME" "${BRANCH_TO_CUT[@]}")
+    fi
+
+    # Checked here, because a caller's '||' turns errexit off.
+    if ! { mkdir -p "$ARCHIVE_DIR" && printf '%s\n' "$BRANCH_NAME" > "$FEATURE_BRANCH_FILE"; }; then
+        # shellcheck disable=SC2034  # returned to the caller
+        BRANCH_STATE="failed — exit 1"
+        return 1
+    fi
 }
 
 # Record the cycle base once; a later build in the same cycle keeps the first base.
