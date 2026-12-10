@@ -1,0 +1,193 @@
+#!/usr/bin/env bats
+
+load test_helper
+
+# The git helpers of the branch phase (specs/031-branch-phase.md §3 Terms).
+
+# Point $1's origin/HEAD at branch $2, with an origin that is never contacted.
+seed_origin_head() {
+    git -C "$1" remote add origin "$TEST_DIR/absent.git"
+    git -C "$1" symbolic-ref refs/remotes/origin/HEAD "refs/remotes/origin/$2"
+}
+
+@test "default_branch prints the origin/HEAD target ahead of a local main" {
+    git branch -M main
+    seed_origin_head . release/next
+
+    run ralph_fn default_branch .
+
+    [ "$status" -eq 0 ]
+    [ "$output" = "release/next" ]
+}
+
+@test "default_branch prefers a local main to a local master" {
+    git branch -M master
+    git branch main
+
+    run ralph_fn default_branch .
+
+    [ "$status" -eq 0 ]
+    [ "$output" = "main" ]
+}
+
+@test "default_branch reads the given repository and falls back to master" {
+    git branch -M main
+    init_repo source/a
+    git -C source/a branch -M master
+
+    run ralph_fn default_branch source/a
+
+    [ "$status" -eq 0 ]
+    [ "$output" = "master" ]
+}
+
+@test "default_branch fails without origin/HEAD, main or master" {
+    git branch -M trunk
+
+    run ralph_fn default_branch .
+
+    [ "$status" -eq 1 ]
+    [ -z "$output" ]
+}
+
+@test "repo_branch prints the branch of the given repository" {
+    init_repo source/a
+    git -C source/a checkout --quiet -b feat/x
+
+    run ralph_fn repo_branch source/a
+
+    [ "$status" -eq 0 ]
+    [ "$output" = "feat/x" ]
+}
+
+@test "repo_branch prints the bare name when a tag shares it" {
+    git branch -M main
+    git update-ref refs/tags/main HEAD
+
+    run ralph_fn repo_branch .
+
+    [ "$output" = "main" ]
+}
+
+@test "repo_branch prints HEAD for a detached repository" {
+    git checkout --quiet --detach
+
+    run ralph_fn repo_branch .
+
+    [ "$status" -eq 0 ]
+    [ "$output" = "HEAD" ]
+}
+
+@test "on_feature_branch succeeds on a branch that is not the default" {
+    git branch -M main
+    git checkout --quiet -b feat/x
+
+    run ralph_fn on_feature_branch .
+
+    [ "$status" -eq 0 ]
+}
+
+@test "on_feature_branch succeeds in a repository without a default branch" {
+    git branch -M trunk
+
+    run ralph_fn on_feature_branch .
+
+    [ "$status" -eq 0 ]
+}
+
+@test "on_feature_branch fails on the default branch" {
+    git branch -M main
+
+    run ralph_fn on_feature_branch .
+
+    [ "$status" -eq 1 ]
+}
+
+@test "on_feature_branch fails on a detached HEAD" {
+    git branch -M main
+    git checkout --quiet --detach
+
+    run ralph_fn on_feature_branch .
+
+    [ "$status" -eq 1 ]
+}
+
+@test "on_feature_branch fails in a repository without commits" {
+    git init --quiet source/new
+    git -C source/new symbolic-ref HEAD refs/heads/feat/x
+
+    run ralph_fn on_feature_branch source/new
+
+    [ "$status" -eq 1 ]
+}
+
+@test "owning_repo prints the nested repository of a path that does not exist yet" {
+    init_repo source/a
+
+    run ralph_fn owning_repo source/a/new.md
+
+    [ "$status" -eq 0 ]
+    [ "$output" = "./source/a" ]
+}
+
+@test "owning_repo prints a repository for its own directory" {
+    init_repo source/a
+
+    run ralph_fn owning_repo source/a
+
+    [ "$output" = "./source/a" ]
+}
+
+@test "owning_repo prints the innermost of two nested repositories" {
+    init_repo source/a
+    init_repo source/a/vendor/b
+
+    run ralph_fn owning_repo source/a/vendor/b/x.md
+
+    [ "$output" = "./source/a/vendor/b" ]
+}
+
+@test "owning_repo does not match a repository on a partial directory name" {
+    init_repo source/a
+
+    run ralph_fn owning_repo source/ab/x.md
+
+    [ "$output" = "." ]
+}
+
+@test "owning_repo strips a leading ./ and the workspace directory" {
+    init_repo source/a
+
+    run ralph_fn owning_repo ./source/a/new.md
+    [ "$output" = "./source/a" ]
+
+    run ralph_fn owning_repo "$PWD/source/a/new.md"
+    [ "$output" = "./source/a" ]
+}
+
+@test "owning_repo keeps a repository path that holds a space" {
+    init_repo "source/my repo"
+
+    run ralph_fn owning_repo "source/my repo/new.md"
+
+    [ "$output" = "./source/my repo" ]
+}
+
+@test "goal_repo prints the repository of an existing goal" {
+    init_repo source/a
+    echo "# Goal" > source/a/goal.md
+
+    run ralph_fn goal_repo source/a/goal.md
+
+    [ "$status" -eq 0 ]
+    [ "$output" = "./source/a" ]
+}
+
+@test "goal_repo prints the workspace for a goal that does not exist" {
+    init_repo source/a
+
+    run ralph_fn goal_repo source/a/missing.md
+
+    [ "$status" -eq 0 ]
+    [ "$output" = "." ]
+}

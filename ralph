@@ -1211,6 +1211,60 @@ repo_state() {
     done < <(find -L . -maxdepth 6 -name .git -prune -print 2>/dev/null) | LC_ALL=C sort
 }
 
+# The terms of the branch phase; see specs/031-branch-phase.md §3.
+default_branch() {
+    local repo="$1" ref name
+    if ref=$(git -C "$repo" symbolic-ref -q refs/remotes/origin/HEAD); then
+        echo "${ref#refs/remotes/origin/}"
+        return 0
+    fi
+    for name in main master; do
+        if git -C "$repo" show-ref -q --verify "refs/heads/$name"; then
+            echo "$name"
+            return 0
+        fi
+    done
+    return 1
+}
+
+repo_branch() {
+    local ref
+    # Not '--short', which prints 'heads/<name>' when a tag shares the name.
+    if ref=$(git -C "$1" symbolic-ref -q HEAD); then
+        echo "${ref#refs/heads/}"
+    else
+        echo HEAD
+    fi
+}
+
+on_feature_branch() {
+    local repo="$1" branch
+    branch=$(repo_branch "$repo")
+    [[ "$branch" != "HEAD" ]] &&
+        git -C "$repo" rev-parse -q --verify HEAD >/dev/null &&
+        [[ "$branch" != "$(default_branch "$repo")" ]]
+}
+
+owning_repo() {
+    local path="${1#"$PWD/"}" line repo owner="."
+    path="${path#./}"
+    while IFS= read -r line; do
+        repo=${line% *}
+        if [[ "$path/" == "${repo#./}/"* && ${#repo} -gt ${#owner} ]]; then
+            owner=$repo
+        fi
+    done < <(repo_state)
+    echo "$owner"
+}
+
+goal_repo() {
+    if [[ -e "$1" ]]; then
+        owning_repo "$1"
+    else
+        echo .
+    fi
+}
+
 # Record the cycle base once; a later build in the same cycle keeps the first base.
 write_cycle_base() {
     [[ -f "$CYCLE_BASE_FILE" ]] && return 0
