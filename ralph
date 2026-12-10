@@ -1291,6 +1291,30 @@ branch_repo_set() {
     done < <(repo_state)
 }
 
+valid_branch_name() {
+    local LC_ALL=C
+    local pattern='^(feat|fix|docs|refactor|perf|test|build|ci|chore)/([a-z0-9]+(-[a-z0-9]+)*)$'
+    [[ "$1" =~ $pattern ]] && (( ${#BASH_REMATCH[2]} <= 50 )) &&
+        git check-ref-format --branch "$1" >/dev/null 2>&1
+}
+
+fallback_branch_name() {
+    local stem="$1"
+    if [[ -e "$stem" ]]; then
+        stem=$(basename -- "$stem")
+    fi
+    stem=${stem%.md}
+    if [[ "$stem" =~ ^[0-9]+- ]]; then
+        stem=${stem#"${BASH_REMATCH[0]}"}
+    fi
+    stem=$(printf '%s' "$stem" | LC_ALL=C tr '[:upper:]' '[:lower:]' | LC_ALL=C tr -cs 'a-z0-9' '-')
+    stem=${stem#-}
+    stem=${stem:0:50}
+    # Trimmed after the cut, which can itself end on a hyphen.
+    stem=${stem%-}
+    echo "feat/${stem:-ralph-$(date +%Y%m%d)}"
+}
+
 # Record the cycle base once; a later build in the same cycle keeps the first base.
 write_cycle_base() {
     [[ -f "$CYCLE_BASE_FILE" ]] && return 0

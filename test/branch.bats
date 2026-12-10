@@ -276,3 +276,90 @@ PLAN
     [ "$status" -eq 0 ]
     [ "$output" = $'.\n./source/b' ]
 }
+
+@test "valid_branch_name accepts each of the nine types" {
+    local type
+    for type in feat fix docs refactor perf test build ci chore; do
+        run ralph_fn valid_branch_name "$type/add-v2-flow"
+        [ "$status" -eq 0 ]
+    done
+}
+
+@test "valid_branch_name fails a name that is not <type>/<slug>" {
+    local name
+    for name in feat/Bad--name feat/Bad feat/a--b feat/-a feat/a- feat/a_b "feat/a b" \
+        feat/é feat/a/b feat/ add-flow feature/a style/a xfeat/a; do
+        run ralph_fn valid_branch_name "$name"
+        [ "$status" -eq 1 ]
+    done
+}
+
+@test "valid_branch_name allows a slug of 50 characters and no more" {
+    local slug
+    slug=$(printf 'a%.0s' {1..50})
+
+    run ralph_fn valid_branch_name "feat/$slug"
+    [ "$status" -eq 0 ]
+
+    run ralph_fn valid_branch_name "feat/${slug}a"
+    [ "$status" -eq 1 ]
+}
+
+@test "valid_branch_name fails a name that git check-ref-format rejects" {
+    mkdir bin
+    cat > bin/git <<'MOCK'
+#!/usr/bin/env bash
+[ "$1" != check-ref-format ]
+MOCK
+    chmod +x bin/git
+
+    PATH="$PWD/bin:$PATH" run ralph_fn valid_branch_name feat/x
+
+    [ "$status" -eq 1 ]
+}
+
+@test "fallback_branch_name drops the directory, number and .md of a spec file" {
+    mkdir specs
+    echo "# Spec" > specs/031-branch-phase.md
+
+    run ralph_fn fallback_branch_name specs/031-branch-phase.md
+
+    [ "$status" -eq 0 ]
+    [ "$output" = "feat/branch-phase" ]
+}
+
+@test "fallback_branch_name turns a whole sentence goal into one slug" {
+    run ralph_fn fallback_branch_name "(Support) A/B tests, WITH retries!"
+
+    [ "$status" -eq 0 ]
+    [ "$output" = "feat/support-a-b-tests-with-retries" ]
+}
+
+@test "fallback_branch_name cuts the slug to 50 characters" {
+    local long
+    long=$(printf 'a%.0s' {1..60})
+
+    run ralph_fn fallback_branch_name "$long"
+
+    [ "$output" = "feat/${long:0:50}" ]
+}
+
+@test "fallback_branch_name trims the hyphen that the cut leaves" {
+    local word
+    word=$(printf 'a%.0s' {1..49})
+
+    run ralph_fn fallback_branch_name "$word bcd"
+
+    [ "$output" = "feat/$word" ]
+}
+
+@test "fallback_branch_name dates the name of an empty stem" {
+    local before after
+    before=$(date +%Y%m%d)
+
+    run ralph_fn fallback_branch_name "!!!"
+
+    after=$(date +%Y%m%d)
+    [ "$status" -eq 0 ]
+    [ "$output" = "feat/ralph-$before" ] || [ "$output" = "feat/ralph-$after" ]
+}
