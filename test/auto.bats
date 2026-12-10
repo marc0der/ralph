@@ -60,7 +60,7 @@ assert_resume_refuses_detached_dirty_specs() {
     run "$RALPH" auto --help -g "the goal"
     [[ "$status" -eq 0 ]]
     [[ "$output" == *"ralph auto [options]"* ]]
-    [[ "$output" == *"archive, init, plan, build, review, fix, retro"* ]]
+    [[ "$output" == *"archive, init, plan, branch, build, review, fix, retro"* ]]
     [[ "$output" == *"Auto options:"* ]]
     [[ "$output" == *"--resume"* ]]
     [[ "$output" == *"--force"* ]]
@@ -659,14 +659,61 @@ PLAN
 
 # --- Dry run ----------------------------------------------------------------
 
-@test "--dry-run names all seven phases and states guards run at run time" {
+@test "--dry-run names all eight phases and states guards run at run time" {
     DEVCONTAINER=true run "$RALPH" auto --dry-run -g "the goal"
     [[ "$status" -eq 0 ]]
     [[ "$output" == *"1 archive"* ]]
     [[ "$output" == *"7 fix"* ]]
     [[ "$output" == *"8 retro"* ]]
-    [[ "$output" == *"the seven phases in order"* ]]
+    [[ "$output" == *"the eight phases in order"* ]]
     [[ "$output" == *"guards are evaluated at run time"* ]]
+    [[ "$output" == *"4 branch    branch (in auto) -b claude -m haiku"* ]]
+}
+
+@test "--dry-run prints the branch run card after the phase list" {
+    use_relative_config_dir
+    git checkout -q -b work
+    DEVCONTAINER=true run --separate-stderr "$RALPH" auto --dry-run -g "the goal"
+    [[ "$status" -eq 0 ]]
+    [[ "$stderr" == *"8 retro"*"━━ ralph branch "* ]]
+    [[ "$(card_row backend "$stderr" branch)" == "backend: claude model: haiku effort: low" ]]
+    [[ "$(card_row branch "$stderr" branch)" == "branch: work" ]]
+    [[ "$(card_row prompt "$stderr" branch)" == "prompt: $RALPH_CONFIG_DIR/prompts/branch.md" ]]
+    [[ "$(card_row enabled "$stderr" branch)" == "enabled: on" ]]
+    [[ "$(card_row metrics "$stderr" branch)" == "metrics: off (dry-run)" ]]
+    [[ "$(card_row quiet "$stderr" branch)" == "quiet: off" ]]
+    [[ -z "$(card_row iterations "$stderr" branch)" ]]
+    [[ "$stderr" != *"TEST BUG"* ]]
+    [[ ! -e .ralph/feature-branch ]]
+}
+
+@test "--dry-run --no-branch prints enabled: off on the branch card" {
+    DEVCONTAINER=true run --separate-stderr "$RALPH" auto --dry-run --no-branch -g "the goal"
+    [[ "$status" -eq 0 ]]
+    [[ "$(card_row enabled "$stderr" branch)" == "enabled: off" ]]
+}
+
+@test "--dry-run resolves the branch row and card from -b, -m, -e and -q" {
+    DEVCONTAINER=true run --separate-stderr "$RALPH" auto --dry-run -b codex -m the-model -e high -q -g "the goal"
+    [[ "$status" -eq 0 ]]
+    [[ "$stderr" == *"4 branch    branch (in auto) -b codex -m the-model"* ]]
+    [[ "$(card_row backend "$stderr" branch)" == "backend: codex model: the-model effort: high" ]]
+    [[ "$(card_row quiet "$stderr" branch)" == "quiet: on" ]]
+}
+
+@test "--dry-run takes the branch card's quiet from the config file" {
+    require_yq_or_skip
+    printf 'branch:\n  quiet: true\n' > ralph.yaml
+    DEVCONTAINER=true run --separate-stderr "$RALPH" auto --dry-run -g "the goal"
+    [[ "$status" -eq 0 ]]
+    [[ "$(card_row quiet "$stderr" branch)" == "quiet: on" ]]
+}
+
+@test "--dry-run prints prompt: none and succeeds without a branch prompt" {
+    rm "$RALPH_CONFIG_DIR/prompts/branch.md"
+    DEVCONTAINER=true run --separate-stderr "$RALPH" auto --dry-run -g "the goal"
+    [[ "$status" -eq 0 ]]
+    [[ "$(card_row prompt "$stderr" branch)" == "prompt: none" ]]
 }
 
 @test "--dry-run shows phase 7 as ralph fix -y" {
@@ -724,7 +771,8 @@ PLAN
     [[ "$output" != *"--metrics"* ]]
     [[ "$output" != *"--push"* ]]
     [[ "$output" != *" -e "* ]]
-    [[ "$output" != *" -m "* ]]
+    # The branch row always names the model it resolved; the child rows must not.
+    [[ "$(grep -vE '^ +4 branch' <<< "$output")" != *" -m "* ]]
 }
 
 # --- Config validation (specs/019-phase-config.md §7) ---------------------------

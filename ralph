@@ -316,7 +316,7 @@ Modes:
   fix            Run build with the fix section of the config file
   review         Review the cycle's work in one pass and file findings as new plan items
   retro          Distil the cycle's learnings into .ralph/learnings.md
-  auto           Run the whole lifecycle: archive, init, plan, build, review, fix, retro
+  auto           Run the whole lifecycle: archive, init, plan, branch, build, review, fix, retro
   init           Initialise workspace (PROGRESS.md, IMPLEMENTATION_PLAN.md, specs/)
   clean          Delete IMPLEMENTATION_PLAN.md and PROGRESS.md
   archive        Move IMPLEMENTATION_PLAN.md and PROGRESS.md to .ralph/<timestamp>/
@@ -2158,7 +2158,7 @@ print_run_card() {
     local config_file="$1" section="$2" mode="$3" model="$4" effort="$5"
     local iterations="$6" iterations_fixed="$7" headroom_pct="$8" noop_patience="$9"
     local skip_push="${10}" metrics_label="${11}" quiet="${12}" branch="${13}"
-    local prompt_file="${14}" metrics_file="${15}"
+    local prompt_file="${14}" metrics_file="${15}" enabled="${16:-}"
     local source_label S=$'\x1f'
 
     source_label=$(config_source_label "$config_file")
@@ -2173,6 +2173,10 @@ print_run_card() {
         local push=on
         $skip_push && push=off
         iterations_row+="${S}headroom${S}$headroom_pct%${S}patience${S}$noop_patience${S}push${S}$push"
+    elif [[ "$mode" == "branch" ]]; then
+        local enabled_label=off
+        $enabled && enabled_label=on
+        iterations_row="enabled${S}$enabled_label"
     fi
 
     local metrics_row="metrics${S}$metrics_label"
@@ -3727,21 +3731,29 @@ cmd_auto() {
     [[ -n $branch_enabled ]] || branch_enabled=$(config_get branch enabled)
     branch_enabled="${branch_enabled:-true}"
 
-    # Dry run (§8). Print the seven phases and, for each loop phase, the exact
+    # Dry run (§8). Print the eight phases and, for each loop phase, the exact
     # child command line auto would invoke with the resolved goal/model/backend.
     # Evaluate no guard and invoke no phase: a dry run that moved the plan is the
     # one destructive thing about it, so it must not run archive/init.
     if $dry_run; then
-        echo "auto: dry run — the seven phases in order (guards are evaluated at run time):" >&2
+        resolve_section_backend branch "$backend" "$model" "$effort"
+        echo "auto: dry run — the eight phases in order (guards are evaluated at run time):" >&2
         local dn=0 dphase
         for dphase in "${RALPH_PHASES[@]}"; do
             dn=$((dn + 1))
             case $dphase in
                 archive|init) printf '  %d %-9s %s\n' "$dn" "$dphase" "$RALPH_SELF $dphase" >&2 ;;
                 plan)         printf '  %d %-9s %s\n' "$dn" "$dphase" "$RALPH_SELF $dphase -g $goal ${child_flags[*]} -y" >&2 ;;
+                branch)       printf '  %d %-9s %s\n' "$dn" "$dphase" "$dphase (in auto) -b $BACKEND_NAME -m $RESOLVED_MODEL" >&2 ;;
                 *)            printf '  %d %-9s %s\n' "$dn" "$dphase" "$RALPH_SELF $dphase ${child_flags[*]} -y" >&2 ;;
             esac
         done
+        local card_quiet=$quiet card_prompt
+        [[ -n $card_quiet ]] || card_quiet=$(config_get branch quiet)
+        card_prompt=$(resolve_prompt branch 2>/dev/null) || card_prompt=none
+        print_run_card "$config_file" branch branch "$RESOLVED_MODEL" "$RESOLVED_EFFORT" \
+            "" false "" "" "" "off (dry-run)" "${card_quiet:-false}" \
+            "$(git branch --show-current 2>/dev/null || true)" "$card_prompt" "" "$branch_enabled"
         return 0
     fi
 

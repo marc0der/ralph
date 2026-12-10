@@ -797,6 +797,29 @@ dry_run_card_rows() {
     [[ "$shipped" == "$builtin" ]]
 }
 
+# Helper: the branch card rows of auto --dry-run, with the source cut from config.
+branch_card_rows() {
+    local label card_stderr
+    card_stderr=$(DEVCONTAINER=true "$RALPH" auto --dry-run -g goal 2>&1 >/dev/null) || return 1
+    for label in backend config enabled metrics quiet; do
+        card_row "$label" "$card_stderr" branch | sed 's/^config: .* \[/config: [/'
+    done
+}
+
+@test "the shipped config.yaml drifts from no built-in on the branch card" {
+    require_yq_or_skip
+    use_relative_config_dir
+    "$RALPH" init
+    cp "$BATS_TEST_DIRNAME/../templates/config.yaml" "$RALPH_CONFIG_DIR/config.yaml"
+    local shipped builtin
+    shipped=$(branch_card_rows)
+    rm "$RALPH_CONFIG_DIR/config.yaml"
+    builtin=$(branch_card_rows)
+    [[ "$(grep -c . <<< "$shipped")" -eq 5 ]]
+    [[ "$shipped" == *"config: [branch]"* ]]
+    [[ "$shipped" == "$builtin" ]]
+}
+
 @test "phase default: claude with no config file takes the spec table in every phase" {
     "$RALPH" init
     seed_shipped_item
