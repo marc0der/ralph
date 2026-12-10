@@ -195,9 +195,15 @@ backend_phase_defaults() {
     [[ "$output" == "model=[sonnet] effort=[high]" ]]
 }
 
+@test "phase default: claude branch is haiku at low" {
+    run backend_phase_defaults claude branch
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == "model=[haiku] effort=[low]" ]]
+}
+
 @test "phase default: codex declares none for any section" {
     local section
-    for section in plan build review fix retro; do
+    for section in plan build review fix retro branch; do
         run backend_phase_defaults codex "$section"
         [[ "$status" -eq 0 ]]
         [[ "$output" == "model=[] effort=[]" ]]
@@ -206,7 +212,7 @@ backend_phase_defaults() {
 
 @test "phase default: copilot declares none for any section" {
     local section
-    for section in plan build review fix retro; do
+    for section in plan build review fix retro branch; do
         run backend_phase_defaults copilot "$section"
         [[ "$status" -eq 0 ]]
         [[ "$output" == "model=[] effort=[]" ]]
@@ -215,7 +221,7 @@ backend_phase_defaults() {
 
 @test "phase default: pi declares none for any section" {
     local section
-    for section in plan build review fix retro; do
+    for section in plan build review fix retro branch; do
         run backend_phase_defaults pi "$section"
         [[ "$status" -eq 0 ]]
         [[ "$output" == "model=[] effort=[]" ]]

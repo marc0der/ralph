@@ -298,6 +298,38 @@ run_retro_with_config() {
     [[ "$stderr" == *"defaults.iterations is not allowed in defaults; set it under plan, build or fix."* ]]
 }
 
+@test "validate_config accepts the all keys and enabled in branch" {
+    require_yq_or_skip
+    run_build_with_config 'branch:\n  backend: codex\n  model: gpt-x\n  effort: low\n  extra_args: [--x]\n  metrics: false\n  quiet: true\n  enabled: false\n'
+    [[ "$status" -eq 0 ]]
+    [[ "$stderr" != *"Error:"* ]]
+}
+
+@test "validate_config rejects the loop keys in branch" {
+    require_yq_or_skip
+    run_build_with_config 'branch:\n  iterations: 2\n  skip_push: true\n  headroom_pct: 10\n  noop_patience: 2\n'
+    [[ "$status" -eq 1 ]]
+    [[ "$stderr" == *"Error: ralph.yaml: branch.iterations is not allowed in branch; set it under plan, build or fix."* ]]
+    [[ "$stderr" == *"Error: ralph.yaml: branch.skip_push is not allowed in branch; set it under build or fix."* ]]
+    [[ "$stderr" == *"Error: ralph.yaml: branch.headroom_pct is not allowed in branch; set it under build or fix."* ]]
+    [[ "$stderr" == *"Error: ralph.yaml: branch.noop_patience is not allowed in branch; set it under build or fix."* ]]
+}
+
+@test "validate_config rejects enabled in defaults and in another phase" {
+    require_yq_or_skip
+    run_build_with_config 'defaults:\n  enabled: true\nbuild:\n  enabled: false\n'
+    [[ "$status" -eq 1 ]]
+    [[ "$stderr" == *"Error: ralph.yaml: defaults.enabled is not allowed in defaults; set it under branch."* ]]
+    [[ "$stderr" == *"Error: ralph.yaml: build.enabled is not allowed in build; set it under branch."* ]]
+}
+
+@test "validate_config rejects a branch.enabled that is not a boolean" {
+    require_yq_or_skip
+    run_build_with_config 'branch:\n  enabled: 1\n'
+    [[ "$status" -eq 1 ]]
+    [[ "$stderr" == *"Error: ralph.yaml: branch.enabled must be true or false; got 1."* ]]
+}
+
 @test "validate_config rejects iterations beside headroom_pct or noop_patience" {
     require_yq_or_skip
     run_build_with_config 'build:\n  iterations: 3\n  headroom_pct: 10\nfix:\n  iterations: 3\n  noop_patience: 2\n'
@@ -722,6 +754,14 @@ run_retro_with_config() {
     [[ "$stderr" != *"overrides config backend"* ]]
 }
 
+@test "the shipped config.yaml enables the branch section" {
+    require_yq_or_skip
+    cp "$BATS_TEST_DIRNAME/../templates/config.yaml" "$RALPH_CONFIG_DIR/config.yaml"
+    run ralph_fn config_get branch enabled
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == "true" ]]
+}
+
 # Helper: the card rows of a --dry-run in each phase, with the source cut from config.
 # Review and retro run first, while the plan holds no open item; plan, build and fix follow one.
 dry_run_card_rows() {
@@ -821,6 +861,6 @@ dry_run_card_rows() {
 @test "phase default: the shipped config.yaml sets no model or effort and every backend example reads claude" {
     local template="$BATS_TEST_DIRNAME/../templates/config.yaml"
     [[ "$(grep -cE '^ *(model|effort):' "$template" || true)" -eq 0 ]]
-    [[ "$(grep -cE '^ *# backend: [a-z]+$' "$template")" -eq 5 ]]
-    [[ "$(grep -cE '^ *# backend: claude$' "$template")" -eq 5 ]]
+    [[ "$(grep -cE '^ *# backend: [a-z]+$' "$template")" -eq 6 ]]
+    [[ "$(grep -cE '^ *# backend: claude$' "$template")" -eq 6 ]]
 }

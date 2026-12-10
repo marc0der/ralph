@@ -104,13 +104,14 @@ backend_claude() {
     BACKEND_CLI="claude"
     BACKEND_EFFORT_LEVELS=(low medium high xhigh max)
     BACKEND_DEFAULT_MODEL="opus"
-    # One "<section> <model> <effort>" entry per phase; specs/029-claude-phase-default-values.md §1, specs/030-ranked-learnings.md §2
+    # One "<section> <model> <effort>" entry per phase; specs/029-claude-phase-default-values.md §1, specs/030-ranked-learnings.md §2, specs/031-branch-phase.md §3
     BACKEND_PHASE_DEFAULTS=(
         "plan opus xhigh"
         "build sonnet xhigh"
         "review opus max"
         "fix opus high"
         "retro sonnet high"
+        "branch haiku low"
     )
     BACKEND_PERMISSION_FLAG="--dangerously-skip-permissions"
     BACKEND_PERMISSION_WARNING="Claude will have unrestricted access to tools (file writes, shell commands, etc)."
@@ -866,9 +867,10 @@ validate_config() {
             iterations: ["plan", "build", "fix"],
             headroom_pct: ["build", "fix"],
             noop_patience: ["build", "fix"],
-            skip_push: ["build", "fix"]
+            skip_push: ["build", "fix"],
+            enabled: ["branch"]
         };
-        def sections: ["defaults", "plan", "build", "review", "fix", "retro"];
+        def sections: ["defaults", "plan", "build", "review", "fix", "retro", "branch"];
         def or_list: if length == 1 then .[0] else (.[:-1] | join(", ")) + " or " + .[-1] end;
         def is_int: type == "number" and . == floor;
         def type_error($key):
@@ -881,7 +883,7 @@ validate_config() {
                 if type == "string" then empty else "must be a string" end
             elif $key == "extra_args" then
                 if type == "array" and all(.[]; type == "string") then empty else "must be a list of strings" end
-            elif $key == "metrics" or $key == "quiet" or $key == "skip_push" then
+            elif $key == "metrics" or $key == "quiet" or $key == "skip_push" or $key == "enabled" then
                 if type == "boolean" then empty else "must be true or false" end
             elif $key == "headroom_pct" then
                 if is_int and . >= 0 then empty else "must be a non-negative integer" end

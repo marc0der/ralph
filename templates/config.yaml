@@ -1,4 +1,4 @@
-# Ralph config: per-phase settings for plan, build, review, fix and retro.
+# Ralph config: per-phase settings for plan, build, review, fix, retro and branch.
 #
 # Ralph reads ./ralph.yaml when it exists, otherwise this central copy. The
 # winning file is read whole: a key it leaves out takes the built-in default.
@@ -8,9 +8,9 @@
 # The active values below equal the built-in defaults. install.sh overwrites
 # this file on every install; keep personal settings in ./ralph.yaml.
 #
-# Sections: defaults, plan, build, review, fix, retro. Each phase section inherits
-# from defaults key by key. When a phase sets a backend other than the defaults
-# backend, it inherits no model, effort or extra_args from defaults.
+# Sections: defaults, plan, build, review, fix, retro, branch. Each phase section
+# inherits from defaults key by key. When a phase sets a backend other than the
+# defaults backend, it inherits no model, effort or extra_args from defaults.
 
 defaults:
   # backend: one of claude, codex, copilot, pi. Phases: all. Flag: -b.
@@ -166,6 +166,31 @@ retro:
   # effort: a level the backend lists. Phases: all. Flag: -e.
   # Unset: the defaults effort applies, else high for claude.
   # effort: high
+
+  # extra_args: list of strings. Phases: all. Flag: none.
+  # Unset: the defaults extra_args apply.
+  # extra_args: []
+
+branch:
+  # branch is auto's branch phase, which names and cuts the cycle branch. It takes
+  # only the keys whose phases read "all", and enabled. Naming a branch is light
+  # work, so on a backend other than claude set a cheap model here.
+
+  # enabled: boolean. Phases: branch. Flags: --branch / --no-branch.
+  enabled: true
+
+  # backend: one of claude, codex, copilot, pi. Phases: all. Flag: -b.
+  # Unset: the defaults backend applies. A different backend inherits no
+  # model, effort or extra_args from defaults.
+  # backend: claude
+
+  # model: non-empty string. Phases: all. Flag: -m.
+  # Unset: the defaults model applies, else haiku for claude.
+  # model: haiku
+
+  # effort: a level the backend lists. Phases: all. Flag: -e.
+  # Unset: the defaults effort applies, else low for claude.
+  # effort: low
 
   # extra_args: list of strings. Phases: all. Flag: none.
   # Unset: the defaults extra_args apply.
