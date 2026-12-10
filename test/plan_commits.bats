@@ -244,6 +244,34 @@ seed_untracked_spec() {
     echo "# Draft" > specs/draft.md
 }
 
+# Leave specs/draft.md staged and uncommitted.
+seed_staged_spec() {
+    seed_untracked_spec
+    git add -- specs/draft.md
+}
+
+@test "a pass that moves a staged new spec fails with the deletion error" {
+    "$RALPH" init
+    seed_staged_spec
+    create_scripted_backend
+    on_iteration 1 'git mv -- specs/draft.md specs/moved.md'
+
+    run_plan --skip-push
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"Error: plan pass 1 deleted specs/draft.md in .; plan may not delete or move a spec."* ]]
+}
+
+@test "a pass that removes a staged new spec fails with the deletion error" {
+    "$RALPH" init
+    seed_staged_spec
+    create_scripted_backend
+    on_iteration 1 'git rm -q -f -- specs/draft.md'
+
+    run_plan --skip-push
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"Error: plan pass 1 deleted specs/draft.md in .; plan may not delete or move a spec."* ]]
+}
+
 @test "a pass that deletes an untracked spec fails with the deletion error" {
     "$RALPH" init
     seed_untracked_spec

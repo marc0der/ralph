@@ -59,7 +59,7 @@ RALPH_PLAN_ARMED=false
 RALPH_PLAN_PASS=0
 RALPH_PLAN_STATE_BEFORE=""
 RALPH_PLAN_DELETIONS_BEFORE=""
-RALPH_PLAN_UNTRACKED_BEFORE=""
+RALPH_PLAN_SPECS_BEFORE=""
 RALPH_PLAN_PROMPT_FILE=""
 
 # The retro pass in flight and its out-of-tree learnings backup, script-scoped
@@ -1753,15 +1753,16 @@ spec_deletions() {
     done < <(repo_state)
 }
 
-# Print "<repo><TAB><path>" for each untracked spec.
-untracked_specs() {
+# Print "<repo><TAB><path>" for each spec in the working tree.
+existing_specs() {
     local line repo path
     while IFS= read -r line; do
         repo=${line% *}
         # -z, because git otherwise quotes a non-ASCII path.
         while IFS= read -r -d '' path; do
+            [[ -e "$repo/$path" || -L "$repo/$path" ]] || continue
             printf '%s\t%s\n' "$repo" "$path"
-        done < <(git -C "$repo" ls-files -z --others --exclude-standard -- specs 2>/dev/null)
+        done < <(git -C "$repo" ls-files -z --cached --others --exclude-standard -- specs 2>/dev/null)
     done < <(repo_state)
 }
 
@@ -1774,7 +1775,7 @@ report_deleted_spec() {
 # specs/031-branch-phase.md §3.
 check_plan_pass() {
     local iteration="$1" state_before="$2" state_after="$3" prompt_file="$4" deletions_before="$5"
-    local untracked_before="$6"
+    local specs_before="$6"
     local repo path changed
     changed=$(first_changed_line "$state_before" "$state_after")
     if [[ -n "$changed" ]]; then
@@ -1790,12 +1791,12 @@ check_plan_pass() {
         report_deleted_spec "$iteration" "$repo" "$path"
         return 1
     done < <(spec_deletions)
-    # git status never lists the deletion of an untracked file.
+    # git status lists no deletion for a spec that HEAD does not hold.
     while IFS=$'\t' read -r repo path; do
         [[ -z "$path" || -e "$repo/$path" || -L "$repo/$path" ]] && continue
         report_deleted_spec "$iteration" "$repo" "$path"
         return 1
-    done <<< "$untracked_before"
+    done <<< "$specs_before"
 }
 
 # Commit the planner's spec changes, one commit per repository, and bump the
@@ -1846,7 +1847,7 @@ finish_plan_run() {
     [[ "$RALPH_PLAN_ARMED" == "true" ]] || return 0
     RALPH_PLAN_ARMED=false
     check_plan_pass "$RALPH_PLAN_PASS" "$RALPH_PLAN_STATE_BEFORE" "$(repo_state)" "$RALPH_PLAN_PROMPT_FILE" \
-        "$RALPH_PLAN_DELETIONS_BEFORE" "$RALPH_PLAN_UNTRACKED_BEFORE" || exit 1
+        "$RALPH_PLAN_DELETIONS_BEFORE" "$RALPH_PLAN_SPECS_BEFORE" || exit 1
 }
 
 # Print the first line that only one of two listings holds, or nothing.
@@ -3056,7 +3057,7 @@ cmd_loop() {
             RALPH_PLAN_PASS=$iteration
             RALPH_PLAN_STATE_BEFORE=$state_before
             RALPH_PLAN_DELETIONS_BEFORE=$(spec_deletions)
-            RALPH_PLAN_UNTRACKED_BEFORE=$(untracked_specs)
+            RALPH_PLAN_SPECS_BEFORE=$(existing_specs)
             RALPH_PLAN_PROMPT_FILE=$prompt_file
             RALPH_PLAN_ARMED=true
         fi
@@ -3442,7 +3443,7 @@ cmd_loop() {
 
             if [[ "$mode" == "plan" ]]; then
                 if ! check_plan_pass "$iteration" "$state_before" "$state_after" "$prompt_file" \
-                    "$RALPH_PLAN_DELETIONS_BEFORE" "$RALPH_PLAN_UNTRACKED_BEFORE"; then
+                    "$RALPH_PLAN_DELETIONS_BEFORE" "$RALPH_PLAN_SPECS_BEFORE"; then
                     RALPH_PLAN_ARMED=false
                     exit 1
                 fi
