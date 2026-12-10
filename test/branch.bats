@@ -885,3 +885,170 @@ PLAN
 
     [ "$output" = "failed" ]
 }
+
+# Mock claude that records its arguments and prompt, then replies $MOCK_REPLY.
+create_naming_backend() {
+    mkdir -p "$TEST_DIR/bin"
+    cat > "$TEST_DIR/bin/claude" <<'MOCK'
+#!/usr/bin/env bash
+printf '%s\n' "$@" > mock-args
+cat > mock-prompt
+jq -cn --arg reply "${MOCK_REPLY-feat/mock-branch}" \
+    '{type: "result", result: $reply, num_turns: 1, total_cost_usd: 0.5}'
+exit "${MOCK_EXIT:-0}"
+MOCK
+    chmod +x "$TEST_DIR/bin/claude"
+    PATH="$TEST_DIR/bin:$PATH"
+    write_branch_prompt
+    echo '- [ ] **Open task**' | write_plan
+}
+
+# Call branch_model_name as a caller does, in a command substitution under '||'.
+# $1 is the metrics directory; $2 to $4 are the backend, model and effort.
+ask_branch_model() {
+    local call
+    printf -v call 'branch_model_name %q %q %q %q %q' "a goal" "${1:-}" "${2:-}" "${3:-}" "${4:-}"
+    run --separate-stderr ralph_fn eval "name=\$($call) || echo failed; echo \"\$name\""
+}
+
+@test "branch_model_name prints a valid reply of the default branch model" {
+    create_naming_backend
+
+    ask_branch_model
+
+    [ "$output" = "feat/mock-branch" ]
+    [ "$(cat mock-prompt)" = $'goal:\na goal\nitems:\nOpen task' ]
+    [[ "$(paste -sd' ' - < mock-args)" == *"--model haiku --verbose --effort low"* ]]
+    run ! grep -qxF -- --dangerously-skip-permissions mock-args
+}
+
+@test "branch_model_name keeps a permission flag that extra_args names" {
+    require_yq_or_skip
+    create_naming_backend
+    printf 'branch:\n  extra_args: ["--dangerously-skip-permissions"]\n' > ralph.yaml
+
+    ask_branch_model
+
+    [ "$output" = "feat/mock-branch" ]
+    [ "$(grep -cxF -- --dangerously-skip-permissions mock-args)" -eq 1 ]
+    [ "$(tail -n 1 mock-args)" = "--dangerously-skip-permissions" ]
+}
+
+@test "branch_model_name passes the prompt as an argument, without codex's permission flag" {
+    create_naming_backend
+    cat > "$TEST_DIR/bin/codex" <<'MOCK'
+#!/usr/bin/env bash
+printf '%s\n' "$@" > mock-args
+echo '{"item":{"type":"agent_message","text":"docs/readme"}}'
+MOCK
+    chmod +x "$TEST_DIR/bin/codex"
+
+    ask_branch_model "" codex model-x high
+
+    [ "$output" = "docs/readme" ]
+    [[ "$(paste -sd' ' - < mock-args)" == "exec --json --model model-x -c model_reasoning_effort=high goal: a goal items: Open task" ]]
+}
+
+@test "branch_model_name takes the last non-empty line of the reply" {
+    create_naming_backend
+
+    MOCK_REPLY=$'Here is the name:\nfix/the-bug\n\n' ask_branch_model
+
+    [ "$output" = "fix/the-bug" ]
+}
+
+@test "branch_model_name fails on a reply that is no branch name" {
+    create_naming_backend
+
+    MOCK_REPLY=$'fix/the-bug\nHope that helps.' ask_branch_model
+
+    [ "$output" = "failed" ]
+}
+
+@test "branch_model_name fails when the backend exits 1 and still records the call" {
+    create_naming_backend
+
+    MOCK_EXIT=1 ask_branch_model "$TEST_DIR/run/branch"
+
+    [ "$output" = "failed" ]
+    [ "$(jq -r '"\(.section) \(.git.noop)"' run/branch/metrics.jsonl)" = "branch true" ]
+}
+
+@test "branch_model_name records one metrics record and stream per call" {
+    create_naming_backend
+    seed_shipped_item
+
+    ask_branch_model "$TEST_DIR/run/branch"
+
+    [ "$output" = "feat/mock-branch" ]
+    [ "$(wc -l < run/branch/metrics.jsonl)" -eq 1 ]
+    run jq -r '[.iteration, .mode, .section, .branch, .backend, .model, .effort, .cost_usd,
+        .git.noop, .plan_items_completed] | join(" ")' run/branch/metrics.jsonl
+    [ "$output" = "1 branch branch $(git branch --show-current) claude haiku low 0.5 false 0" ]
+    grep -q '"result":"feat/mock-branch"' run/branch/iter-001.stream.jsonl
+
+    ask_branch_model "$TEST_DIR/run/branch"
+
+    [ -s run/branch/iter-002.stream.jsonl ]
+    [ "$(jq -s 'map(.iteration) | join(" ")' -r run/branch/metrics.jsonl)" = "1 2" ]
+}
+
+@test "branch_model_name removes its temporary stream without a metrics directory" {
+    create_naming_backend
+    mkdir tmp
+
+    TMPDIR="$TEST_DIR/tmp" ask_branch_model
+
+    [ "$output" = "feat/mock-branch" ]
+    [ -z "$(ls -A tmp)" ]
+    [ ! -e .ralph ]
+}
+
+@test "branch_model_name warns and asks anyway when it cannot create the metrics directory" {
+    create_naming_backend
+    touch blocker
+
+    ask_branch_model "$TEST_DIR/blocker/branch"
+
+    [ "$output" = "feat/mock-branch" ]
+    [[ "$stderr" == *"Warning: cannot create $TEST_DIR/blocker/branch; metrics disabled"* ]]
+    [[ "$stderr" != *"metrics capture failed"* ]]
+}
+
+@test "branch_model_name fails without a branch prompt and calls no backend" {
+    create_naming_backend
+    rm "$RALPH_CONFIG_DIR/prompts/branch.md"
+
+    ask_branch_model "$TEST_DIR/run/branch"
+
+    [ "$output" = "failed" ]
+    [ ! -e mock-args ]
+    [ ! -e run ]
+}
+
+@test "branch_model_name fails and names a backend CLI that is not on PATH" {
+    create_naming_backend
+
+    # shellcheck disable=SC2016  # expands inside ralph_fn
+    run --separate-stderr ralph_fn eval '
+        eval "real_$(declare -f backend_claude)"
+        backend_claude() { real_backend_claude; BACKEND_CLI=absent-cli; }
+        name=$(branch_model_name "a goal" "" "" "" "") || echo failed'
+
+    [ "$output" = "failed" ]
+    [[ "$stderr" == *"Error: 'absent-cli' CLI not found in PATH."* ]]
+    [ ! -e mock-args ]
+}
+
+@test "branch_model_name warns and asks anyway when the metrics directory is read-only" {
+    create_naming_backend
+    mkdir -p run/branch tmp
+    chmod 555 run/branch
+    [[ ! -w run/branch ]] || skip "this user writes into a mode 555 directory"
+
+    TMPDIR="$TEST_DIR/tmp" ask_branch_model "$TEST_DIR/run/branch"
+
+    [ "$output" = "feat/mock-branch" ]
+    [[ "$stderr" == *"Warning: metrics capture failed for the branch call"* ]]
+    [ -z "$(ls -A tmp)" ]
+}

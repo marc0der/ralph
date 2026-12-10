@@ -1464,6 +1464,63 @@ branch_prompt() {
     printf '%s\n' "$prompt"
 }
 
+# Print the name the branch model replies with, or fail. Callers run it in a
+# command substitution, which keeps the loaded backend and any exit inside.
+branch_model_name() {
+    local goal="$1" metrics_dir="$2" prompt index
+    resolve_section_backend branch "$3" "$4" "$5"
+    prompt=$(branch_prompt "$goal") || return 1
+    build_backend_cmd "$RESOLVED_MODEL" "$RESOLVED_EFFORT"
+    for index in "${!BACKEND_CMD[@]}"; do
+        # The first match is Ralph's own; a later one comes from extra_args.
+        if [[ -n "$BACKEND_PERMISSION_FLAG" && "${BACKEND_CMD[index]}" == "$BACKEND_PERMISSION_FLAG" ]]; then
+            unset 'BACKEND_CMD[index]'
+            break
+        fi
+    done
+    if ! command -v "$BACKEND_CLI" >/dev/null 2>&1; then
+        echo "Error: '$BACKEND_CLI' CLI not found in PATH." >&2
+        return 1
+    fi
+
+    local stream="" temp_stream="" iteration=1
+    if [[ -n "$metrics_dir" ]] && ! mkdir -p "$metrics_dir" 2>/dev/null; then
+        echo "Warning: cannot create $metrics_dir; metrics disabled for this run" >&2
+        metrics_dir=""
+    fi
+    if [[ -n "$metrics_dir" ]]; then
+        iteration=$(( $(phase_iteration_offset "$metrics_dir") + 1 ))
+        stream="$metrics_dir/$(printf 'iter-%03d' "$iteration").stream.jsonl"
+    fi
+    if [[ -z "$stream" ]] || ! { : > "$stream"; } 2>/dev/null; then
+        temp_stream=$(mktemp "${TMPDIR:-/tmp}/ralph.XXXXXXXXXX") || return 1
+        stream=$temp_stream
+    fi
+
+    local started ended status=0 name="" noop=true
+    started=$(date +%s)
+    run_backend "$prompt" > "$stream" || status=$?
+    ended=$(date +%s)
+    if (( status == 0 )); then
+        name=$(jq "${BACKEND_JQ_FLAGS[@]}" "$BACKEND_JQ_FILTER" "$stream" | grep . | tail -n 1) || name=""
+        valid_branch_name "$name" || name=""
+    fi
+    [[ -z "$name" ]] || noop=false
+
+    if [[ -n "$metrics_dir" ]]; then
+        # The call cannot commit, so it passes no repository states.
+        write_iteration_metrics "$metrics_dir/metrics.jsonl" "$stream" branch \
+            "$(git branch --show-current)" "$BACKEND_NAME" "$RESOLVED_MODEL" "$iteration" \
+            "$started" "$ended" "" "" "$(count_plan_items '^- \[x\]')" \
+            "$noop" "$RESOLVED_EFFORT" "$(resolve_config)" branch ||
+            echo "Warning: metrics capture failed for the branch call" >&2
+    fi
+    [[ -z "$temp_stream" ]] || rm -f -- "$temp_stream"
+
+    [[ -n "$name" ]] || return 1
+    echo "$name"
+}
+
 # Record the cycle base once; a later build in the same cycle keeps the first base.
 write_cycle_base() {
     [[ -f "$CYCLE_BASE_FILE" ]] && return 0
