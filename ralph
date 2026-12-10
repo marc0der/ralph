@@ -1296,15 +1296,16 @@ goal_repo() {
 branch_repo_set() {
     local members path line
     members=$(
-        echo .
         while IFS= read -r path; do
             owning_repo "$path"
         done < <(plan_open_item_files)
         dirty_spec_repos
     )
+    # In a subdirectory of a repository, repo_state does not list '.'.
+    echo .
     while IFS= read -r line; do
         line=${line% *}
-        if grep -qxF -- "$line" <<< "$members"; then
+        if [[ "$line" != "." ]] && grep -qxF -- "$line" <<< "$members"; then
             echo "$line"
         fi
     done < <(repo_state)
@@ -1357,7 +1358,12 @@ have_repo_on_previous_branch() {
             echo "$repo"
             return 0
         fi
-    done < <(if (( $# )); then printf '%s\n' "$@"; else repo_state | sed 's/ [^ ]*$//'; fi)
+    done < <(if (( $# )); then
+        printf '%s\n' "$@"
+    else
+        echo .
+        repo_state | sed 's/ [^ ]*$//' | grep -vxF .
+    fi)
     return 1
 }
 
@@ -1621,6 +1627,12 @@ run_branch_phase() {
     fi
 
     # Checked here, because a caller's '||' turns errexit off.
+    if [[ -z "$BRANCH_NAME" ]]; then
+        echo "Error: the branch phase found no branch name to record." >&2
+        # shellcheck disable=SC2034  # returned to the caller
+        BRANCH_STATE="failed — exit 1"
+        return 1
+    fi
     if ! { mkdir -p "$ARCHIVE_DIR" && printf '%s\n' "$BRANCH_NAME" > "$FEATURE_BRANCH_FILE"; }; then
         # shellcheck disable=SC2034  # returned to the caller
         BRANCH_STATE="failed — exit 1"

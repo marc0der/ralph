@@ -264,6 +264,17 @@ PLAN
     [ "$output" = $'.\n./source/a\n./source/b' ]
 }
 
+@test "branch_repo_set prints the workspace in a subdirectory of a repository" {
+    mkdir work
+    cd work
+    write_plan < /dev/null
+
+    run ralph_fn branch_repo_set
+
+    [ "$status" -eq 0 ]
+    [ "$output" = "." ]
+}
+
 @test "branch_repo_set adds a nested repository with a dirty specs directory" {
     init_repo source/a
     init_repo source/b
@@ -427,6 +438,18 @@ archive_feature_branch() {
     run ralph_fn have_repo_on_previous_branch . ./source/a
     [ "$status" -eq 0 ]
     [ "$output" = "./source/a" ]
+}
+
+@test "have_repo_on_previous_branch checks the workspace in a subdirectory of a repository" {
+    git checkout --quiet -b feat/old
+    mkdir work
+    cd work
+    archive_feature_branch 20260101-000000 feat/old
+
+    run ralph_fn have_repo_on_previous_branch
+
+    [ "$status" -eq 0 ]
+    [ "$output" = "." ]
 }
 
 @test "have_repo_on_previous_branch fails without an archived feature-branch file" {
@@ -1399,6 +1422,31 @@ record_cycle_branch() {
     [[ "$output" == "code=3"* ]]
     [ ! -e .ralph/feature-branch ]
     [ ! -e mock-args ]
+}
+
+@test "run_branch_phase cuts the enclosing repository from a subdirectory" {
+    git branch -M main
+    mkdir work
+    cd work
+    create_naming_backend
+
+    branch_phase
+
+    [ "$output" = $'code=0\nstate=ran — feat/mock-branch in 1 repos\nname=feat/mock-branch\nsource=model\ncut=.' ]
+    [ "$(cat .ralph/feature-branch)" = "feat/mock-branch" ]
+    [ "$(git -C .. symbolic-ref --short HEAD)" = "feat/mock-branch" ]
+}
+
+@test "run_branch_phase fails and records nothing without a branch name" {
+    # shellcheck disable=SC2016  # ralph_fn's eval expands the variables
+    run --separate-stderr ralph_fn eval 'branch_cut_set() { BRANCH_TO_CUT=(); BRANCH_NAME=""; }
+        code=0
+        run_branch_phase "a goal" || code=$?
+        printf "code=%s\nstate=%s\n" "$code" "$BRANCH_STATE"'
+
+    [ "$output" = $'code=1\nstate=failed — exit 1' ]
+    [ "$stderr" = "Error: the branch phase found no branch name to record." ]
+    [ ! -e .ralph/feature-branch ]
 }
 
 @test "run_branch_phase fails when it cannot write the branch file" {
