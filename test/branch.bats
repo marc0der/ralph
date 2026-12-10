@@ -1241,7 +1241,7 @@ record_cycle_branch() {
 
     branch_phase "a goal" "$TEST_DIR/run/branch" "" sonnet high
 
-    [[ "$output" == $'code=0\nstate=\nname=feat/mock-branch\nsource=model\n'* ]]
+    [[ "$output" == $'code=0\nstate=ran — feat/mock-branch in 1 repos\nname=feat/mock-branch\nsource=model\n'* ]]
     [ "$(cat .ralph/feature-branch)" = "feat/mock-branch" ]
     [[ "$(paste -sd' ' - < mock-args)" == *"--model sonnet --verbose --effort high"* ]]
     [ -s run/branch/metrics.jsonl ]
@@ -1254,7 +1254,8 @@ record_cycle_branch() {
 
     MOCK_EXIT=1 branch_phase specs/012-checkout-flow.md
 
-    [[ "$output" == $'code=0\nstate=\nname=feat/checkout-flow\nsource=fallback\n'* ]]
+    [[ "$output" == $'code=0\nstate=ran — feat/checkout-flow in 1 repos (fallback name)\n'* ]]
+    [[ "$output" == *$'\nname=feat/checkout-flow\nsource=fallback\n'* ]]
     [ "$(cat .ralph/feature-branch)" = "feat/checkout-flow" ]
 }
 
@@ -1265,21 +1266,74 @@ record_cycle_branch() {
 
     branch_phase
 
-    [[ "$output" == *$'name=feat/mock-branch-2\nsource=model\n'* ]]
+    [ "$output" = $'code=0\nstate=ran — feat/mock-branch-2 in 2 repos\nname=feat/mock-branch-2\nsource=model\ncut=. ./source/a' ]
     [ "$(cat .ralph/feature-branch)" = "feat/mock-branch-2" ]
+    [ "$(git symbolic-ref --short HEAD)" = "feat/mock-branch-2" ]
+    [ "$(git -C source/a symbolic-ref --short HEAD)" = "feat/mock-branch-2" ]
 }
 
-@test "run_branch_phase keeps the recorded name and calls no model" {
+@test "run_branch_phase resumes with the recorded name and cuts only the rest" {
     create_naming_backend
     plan_in_source_a
     git checkout --quiet -b feat/x
-    git -C source/a branch feat/x
     record_cycle_branch feat/x
 
     branch_phase
 
-    [[ "$output" == $'code=0\nstate=\nname=feat/x\nsource=\n'* ]]
+    [ "$output" = $'code=0\nstate=ran — feat/x in 1 repos\nname=feat/x\nsource=\ncut=./source/a' ]
+    [ "$(git -C source/a symbolic-ref --short HEAD)" = "feat/x" ]
     [ "$(cat .ralph/feature-branch)" = "feat/x" ]
+    [ ! -e mock-args ]
+}
+
+@test "run_branch_phase cuts the model's name from main without an upstream" {
+    create_naming_backend
+    git branch -M main
+    add_origin . "$TEST_DIR/origin.git"
+    mkdir specs
+    echo "the flow" > specs/flow.md
+
+    branch_phase
+
+    [ -z "$stderr" ]
+    [ "$(git symbolic-ref --short HEAD)" = "feat/mock-branch" ]
+    [ "$(git rev-parse HEAD)" = "$(git rev-parse main)" ]
+    run ! git rev-parse --abbrev-ref '@{u}'
+    [ "$(cat specs/flow.md)" = "the flow" ]
+}
+
+@test "run_branch_phase cuts a repository without commits" {
+    create_naming_backend
+    plan_in_source_a
+    rm -rf source/a/.git
+    git init --quiet source/a
+
+    branch_phase
+
+    [[ "$output" == $'code=0\nstate=ran — feat/mock-branch in 2 repos\n'* ]]
+    [ "$(git -C source/a symbolic-ref --short HEAD)" = "feat/mock-branch" ]
+}
+
+@test "run_branch_phase stops on a failed cut, and a resume cuts the rest" {
+    create_naming_backend
+    plan_in_source_a
+    # A branch 'feat' leaves git no room for 'feat/<slug>'.
+    git -C source/a branch feat
+
+    branch_phase
+
+    [ "$output" = $'code=1\nstate=failed — exit 1\nname=feat/mock-branch\nsource=model\ncut=.' ]
+    [[ "$stderr" == "Error: cannot cut feat/mock-branch in ./source/a:"$'\n'*"refs/heads/feat"* ]]
+    [ "$(git symbolic-ref --short HEAD)" = "feat/mock-branch" ]
+    [ "$(git -C source/a symbolic-ref --short HEAD)" = "main" ]
+    [ "$(cat .ralph/feature-branch)" = "feat/mock-branch" ]
+
+    git -C source/a branch --quiet -D feat
+    rm mock-args
+    branch_phase
+
+    [ "$output" = $'code=0\nstate=ran — feat/mock-branch in 1 repos\nname=feat/mock-branch\nsource=\ncut=./source/a' ]
+    [ "$(git -C source/a symbolic-ref --short HEAD)" = "feat/mock-branch" ]
     [ ! -e mock-args ]
 }
 

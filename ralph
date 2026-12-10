@@ -1578,13 +1578,11 @@ branch_model_name() {
     echo "$name"
 }
 
-# Find or name the cycle branch and record it. It returns through globals, as
-# branch_cut_set does. The arguments are those of branch_model_name.
+# Find or name the cycle branch, record it and cut it. It returns through globals,
+# as branch_cut_set does. The arguments are those of branch_model_name.
 run_branch_phase() {
-    local goal="$1" cycle=""
-    # shellcheck disable=SC2034  # returned to the caller
+    local goal="$1" cycle="" repo output
     BRANCH_SOURCE=""
-    # shellcheck disable=SC2034  # returned to the caller
     BRANCH_CUT=()
     if [[ -f "$FEATURE_BRANCH_FILE" ]]; then
         cycle=$(head -n 1 "$FEATURE_BRANCH_FILE")
@@ -1598,7 +1596,6 @@ run_branch_phase() {
             BRANCH_SOURCE=model
         else
             BRANCH_NAME=$(fallback_branch_name "$goal")
-            # shellcheck disable=SC2034  # returned to the caller
             BRANCH_SOURCE=fallback
         fi
         BRANCH_NAME=$(free_branch_name "$BRANCH_NAME" "${BRANCH_TO_CUT[@]}")
@@ -1610,6 +1607,23 @@ run_branch_phase() {
         BRANCH_STATE="failed — exit 1"
         return 1
     fi
+
+    # The guard keeps 'set -u' quiet about an empty array before Bash 4.4.
+    (( ${#BRANCH_TO_CUT[@]} )) || return 0
+    for repo in "${BRANCH_TO_CUT[@]}"; do
+        # No start point: the branch tracks nothing, and a commitless repository can branch.
+        if ! output=$(git -C "$repo" checkout -b "$BRANCH_NAME" 2>&1); then
+            echo "Error: cannot cut $BRANCH_NAME in $repo:" >&2
+            echo "$output" >&2
+            # shellcheck disable=SC2034  # returned to the caller
+            BRANCH_STATE="failed — exit 1"
+            return 1
+        fi
+        BRANCH_CUT+=("$repo")
+    done
+
+    BRANCH_STATE="ran — $BRANCH_NAME in ${#BRANCH_CUT[@]} repos"
+    [[ "$BRANCH_SOURCE" != fallback ]] || BRANCH_STATE+=" (fallback name)"
 }
 
 # Record the cycle base once; a later build in the same cycle keeps the first base.
