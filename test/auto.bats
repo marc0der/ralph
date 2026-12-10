@@ -1275,7 +1275,8 @@ MOCK
     chmod +x "$TEST_DIR/bin/claude"
 
     local pid status_code=0 waited=0
-    PATH="$TEST_DIR/bin:$PATH" DEVCONTAINER=true "$RALPH" auto --resume --skip-push --no-metrics -g "the goal" > "$TEST_DIR/out" 2>&1 &
+    BRANCH_SOURCE=model PATH="$TEST_DIR/bin:$PATH" DEVCONTAINER=true \
+        "$RALPH" auto --resume --skip-push --no-metrics -g "the goal" > "$TEST_DIR/out" 2>&1 &
     pid=$!
     while [[ ! -f "$BATS_TEST_TMPDIR/plan-started" ]] && (( waited < 100 )); do
         sleep 0.1
@@ -1484,6 +1485,23 @@ MOCK
     [[ "$output" == *"4 branch    ran — feat/mock-branch in 1 repos"$'\n'* ]]
     local -a runs=(.ralph/logs/*/)
     jq -e '[.feature_branch, .branch_source] == ["feat/the-goal", "fallback"]' "${runs[0]}auto.json"
+}
+
+@test "a resume after an interrupted fallback cut reports the suffix" {
+    command -v setsid >/dev/null || skip "setsid is not on PATH"
+    seed_branch_resume_in_source_a
+    printf '#!/usr/bin/env bash\nkill -TERM 0\n' > .git/hooks/post-checkout
+    chmod +x .git/hooks/post-checkout
+
+    # A process group of its own, so the hook's signal stops auto and not the suite.
+    MOCK_BRANCH_NAME="wip/mock-branch" PATH="$TEST_DIR/bin:$PATH" DEVCONTAINER=true \
+        run setsid -w "$RALPH" auto --resume --skip-push --no-metrics -g "the goal"
+    [[ "$status" -eq 130 ]]
+
+    rm .git/hooks/post-checkout
+    run_auto --resume --skip-push --no-metrics
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"4 branch    ran — feat/the-goal in 1 repos (fallback name)"$'\n'* ]]
 }
 
 @test "a resume keeps the recorded feature_branch over an edited branch file" {
