@@ -244,6 +244,25 @@ MOCK
     [[ "$output" == *"Review filed 2 findings. Reviewed 1 specs and 3 changed files."* ]]
 }
 
+@test "the cycle changed files follow repositories in paths with a space" {
+    nested_repo "source/my svc"
+    echo old > "source/my svc/old.txt"
+    git -C "source/my svc" add -- old.txt
+    git -C "source/my svc" commit -q -m "before the base"
+    ralph_fn write_cycle_base
+    echo new > "source/my svc/new.txt"
+    git -C "source/my svc" add -- new.txt
+    git -C "source/my svc" commit -q -m "cycle work"
+    nested_repo "source/my new"
+    echo file > "source/my new/file.txt"
+    git -C "source/my new" add -- file.txt
+    git -C "source/my new" commit -q -m "created after the base"
+
+    run ralph_fn cycle_changed_files
+    [ "$status" -eq 0 ]
+    [ "$output" == "$(printf 'source/my new/file.txt\nsource/my svc/new.txt')" ]
+}
+
 @test "review never pushes even without --skip-push (no remote configured)" {
     # IMPLEMENTATION_PLAN.md and PROGRESS.md are both gitignored, so a review
     # pass produces nothing to push and HEAD cannot move. Only build reaches

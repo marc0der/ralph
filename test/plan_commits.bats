@@ -281,6 +281,21 @@ seed_untracked_spec() {
     [[ "$output" == *"Error: plan pass 1 deleted specs/draft.md in ./source/my svc; plan may not delete or move a spec."* ]]
 }
 
+@test "a pass that deletes a nested committed spec fails in a path with a space" {
+    "$RALPH" init
+    nested_repo "source/my svc"
+    mkdir -p "source/my svc/specs"
+    echo "# Svc" > "source/my svc/specs/existing.md"
+    git -C "source/my svc" add -- specs/existing.md
+    git -C "source/my svc" commit -q -m "docs(specs): add svc spec"
+    create_scripted_backend
+    on_iteration 1 'rm -- "source/my svc/specs/existing.md"'
+
+    run_plan --skip-push
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"Error: plan pass 1 deleted specs/existing.md in ./source/my svc; plan may not delete or move a spec."* ]]
+}
+
 @test "an earlier staged removal does not excuse deleting the untracked copy" {
     "$RALPH" init
     seed_committed_spec
@@ -549,6 +564,17 @@ dirty_spec() {
     [ "$status" -eq 0 ]
     [[ "$(git -C source/svc log -1 --format=%s)" == "docs(specs): record plan decisions" ]]
     [ "$(commit_count)" -eq "$before" ]
+}
+
+@test "build commits a dirty spec in a nested repository named 'my repo'" {
+    seed_build
+    nested_repo "my repo"
+    dirty_spec "my repo"
+
+    run_build
+    [ "$status" -eq 0 ]
+    [[ "$(git -C "my repo" log -1 --format=%s)" == "docs(specs): record plan decisions" ]]
+    [ -z "$(git -C "my repo" status --porcelain)" ]
 }
 
 @test "build with a clean specs/ commits nothing" {

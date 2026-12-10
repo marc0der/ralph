@@ -1088,8 +1088,9 @@ have_stale_cycle_base() {
 # List, in repo_state order, every repository whose specs/ holds a staged,
 # unstaged or untracked change.
 dirty_spec_repos() {
-    local repo sha
-    while read -r repo sha; do
+    local line repo
+    while IFS= read -r line; do
+        repo=${line% *}
         if [[ -n "$(git -C "$repo" status --porcelain -- specs 2>/dev/null)" ]]; then
             echo "$repo"
         fi
@@ -1711,9 +1712,11 @@ have_default_branch_push() {
 # List the paths the cycle changed, relative to the workspace root, one per line.
 # A repository commitless at the base or created after it counts all its tracked files.
 cycle_changed_files() {
-    local repo sha path
+    local line repo sha path
     {
-        while read -r repo sha; do
+        while IFS= read -r line; do
+            repo=${line% *}
+            sha=${line##* }
             if [[ "$sha" == "-" ]]; then
                 git -C "$repo" ls-files 2>/dev/null
             else
@@ -1723,8 +1726,9 @@ cycle_changed_files() {
                 echo "${path#./}"
             done
         done < "$CYCLE_BASE_FILE"
-        while read -r repo sha; do
-            cut -d' ' -f1 "$CYCLE_BASE_FILE" | grep -qxF -- "$repo" && continue
+        while IFS= read -r line; do
+            repo=${line% *}
+            sed 's/ [^ ]*$//' "$CYCLE_BASE_FILE" | grep -qxF -- "$repo" && continue
             git -C "$repo" ls-files 2>/dev/null | while IFS= read -r path; do
                 path="$repo/$path"
                 echo "${path#./}"
@@ -1735,8 +1739,9 @@ cycle_changed_files() {
 
 # Print "<repo><TAB><path>" for each deleted spec.
 spec_deletions() {
-    local repo sha
-    while read -r repo sha; do
+    local line repo
+    while IFS= read -r line; do
+        repo=${line% *}
         git -C "$repo" status --porcelain --no-renames -- specs 2>/dev/null \
             | REPO="$repo" awk 'substr($0, 1, 1) == "D" || substr($0, 2, 1) == "D" {
                 print ENVIRON["REPO"] "\t" substr($0, 4) }' || true
