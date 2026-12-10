@@ -850,6 +850,35 @@ warn_dropped_config_keys() {
     echo "Warning: -b $cli_backend overrides config backend '$config_backend' for $section; dropped ${joined%, }." >&2
 }
 
+# CLI flag beats the winning config file, which beats the built-in default.
+# Returns through globals, because the loaded backend must reach the caller's shell.
+resolve_section_backend() {
+    local section="$1" backend="$2" model="$3" effort="$4"
+    local config_backend file_model="" file_effort="" file_extra_args=()
+
+    config_backend=$(config_get "$section" backend)
+    config_backend="${config_backend:-claude}"
+    if [[ -z "$backend" || "$backend" == "$config_backend" ]]; then
+        backend="$config_backend"
+        file_model=$(config_get "$section" model)
+        file_effort=$(config_get "$section" effort)
+        mapfile -t file_extra_args < <(config_get "$section" extra_args)
+    else
+        warn_dropped_config_keys "$backend" "$config_backend" "$section"
+    fi
+    model="${model:-$file_model}"
+    effort="${effort:-$file_effort}"
+    BACKEND_EXTRA_ARGS=("${file_extra_args[@]}")
+
+    resolve_backend "$backend"
+    [[ -n "$model" ]] || model=$(resolve_phase_default "$section" model)
+    [[ -n "$effort" ]] || effort=$(resolve_phase_default "$section" effort)
+    [[ -n "$effort" ]] && require_effort_level "$effort"
+
+    RESOLVED_MODEL="${model:-$BACKEND_DEFAULT_MODEL}"
+    RESOLVED_EFFORT="$effort"
+}
+
 # specs/019-phase-config.md §8. Checks every section, not only the one the run
 # reads, so a typo in review fails a build. Prints every error, then exits 1.
 validate_config() {
@@ -2333,25 +2362,13 @@ cmd_loop() {
         require_progress_entries
     fi
 
-    # CLI flag beats the winning config file, which beats the built-in default.
     local config_file
     config_file=$(resolve_config)
     [[ -z "$config_file" ]] || require_valid_config "$config_file"
 
-    local config_backend file_model="" file_effort="" file_extra_args=()
-    config_backend=$(config_get "$section" backend)
-    config_backend="${config_backend:-claude}"
-    if [[ -z "$backend" || "$backend" == "$config_backend" ]]; then
-        backend="$config_backend"
-        file_model=$(config_get "$section" model)
-        file_effort=$(config_get "$section" effort)
-        mapfile -t file_extra_args < <(config_get "$section" extra_args)
-    else
-        warn_dropped_config_keys "$backend" "$config_backend" "$section"
-    fi
-    model="${model:-$file_model}"
-    effort="${effort:-$file_effort}"
-    BACKEND_EXTRA_ARGS=("${file_extra_args[@]}")
+    resolve_section_backend "$section" "$backend" "$model" "$effort"
+    model="$RESOLVED_MODEL"
+    effort="$RESOLVED_EFFORT"
 
     [[ -n "$skip_push" ]] || skip_push=$(config_get "$section" skip_push)
     [[ -n "$quiet" ]] || quiet=$(config_get "$section" quiet)
@@ -2364,15 +2381,6 @@ cmd_loop() {
     skip_push="${skip_push:-false}"
     no_metrics="${no_metrics:-false}"
     quiet="${quiet:-false}"
-
-    resolve_backend "$backend"
-    [[ -n "$model" ]] || model=$(resolve_phase_default "$section" model)
-    [[ -n "$effort" ]] || effort=$(resolve_phase_default "$section" effort)
-    [[ -n "$effort" ]] && require_effort_level "$effort"
-
-    if [[ -z "$model" ]]; then
-        model="$BACKEND_DEFAULT_MODEL"
-    fi
 
     if ! $hard_override; then
         max_iterations=$(config_get "$section" iterations)
