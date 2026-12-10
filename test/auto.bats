@@ -657,6 +657,69 @@ PLAN
     grep -qx 'phase=4' .ralph/auto-state
 }
 
+@test "phase 4 cuts one repository from origin/main and carries the spec commit" {
+    create_committing_backend
+    add_origin . "$BATS_TEST_TMPDIR/workspace.git"
+    local base
+    base=$(git rev-parse origin/main)
+    mkdir -p specs
+    echo "draft" > specs/x.md
+    run_auto --skip-push --no-metrics
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"4 branch    ran — feat/mock-branch in 1 repos"* ]]
+    [[ "$(cat .ralph/feature-branch)" == "feat/mock-branch" ]]
+    [[ "$(git log --format=%s origin/main..feat/mock-branch -- specs/x.md)" == "docs(specs): record plan decisions" ]]
+    [[ "$(git merge-base main feat/mock-branch)" == "$base" ]]
+    [[ "$(git rev-parse main)" == "$base" ]]
+}
+
+@test "phase 4 cuts the workspace and the planned services but not a third one" {
+    git branch -M main
+    local service
+    for service in a b c; do
+        nested_repo "source/$service"
+        git -C "source/$service" branch -M main
+    done
+    seed_branch_resume <<'PLAN'
+- [ ] **first**
+  Files: `source/a/x.md`
+- [ ] **second**
+  Files: `source/b/y.md`
+PLAN
+    run_auto --resume --skip-push --no-metrics
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"4 branch    ran — feat/mock-branch in 3 repos"* ]]
+    [[ "$(git branch --show-current)" == "feat/mock-branch" ]]
+    [[ "$(git -C source/a branch --show-current)" == "feat/mock-branch" ]]
+    [[ "$(git -C source/b branch --show-current)" == "feat/mock-branch" ]]
+    [[ "$(git -C source/c branch --show-current)" == "main" ]]
+    [[ -z "$(git -C source/c branch --list feat/mock-branch)" ]]
+}
+
+@test "phase 4 is skipped as already on the shared branch with no model call" {
+    seed_branch_resume_in_source_a
+    git checkout -q -b feat/mine
+    git -C source/a checkout -q -b feat/mine
+    run_auto --resume --skip-push
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"4 branch    skipped — already on feat/mine"* ]]
+    [[ "$(cat .ralph/feature-branch)" == "feat/mine" ]]
+    local -a runs=(.ralph/logs/*/)
+    [[ -d "${runs[0]}build" ]]
+    [[ ! -e "${runs[0]}branch" ]]
+}
+
+@test "phase 4 refuses main beside a feature branch and lists each repository" {
+    seed_branch_resume_in_source_a
+    git -C source/a checkout -q -b feat/invoices
+    run_auto --resume --skip-push --no-metrics
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"Error: the repositories this cycle touches are on different branches:"$'\n'"  . main"$'\n'"  source/a feat/invoices"$'\n'* ]]
+    [[ "$output" == *"4 branch    refused — mixed branches"* ]]
+    [[ "$(git branch --show-current)" == "main" ]]
+    [[ ! -f .ralph/feature-branch ]]
+}
+
 # --- Checks before plan (specs/031-branch-phase.md §3) ----------------------
 
 # Put the workspace on main, one commit behind a bare origin.
