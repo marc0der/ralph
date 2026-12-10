@@ -47,3 +47,12 @@ load test_helper
     [[ "$(cat ralph.yaml)" == "defaults: {}" ]]
     [[ "$output" != *"ralph.yaml"* ]]
 }
+
+@test "clean deletes .ralph/feature-branch" {
+    mkdir -p .ralph
+    echo "feat/checkout-flow" > .ralph/feature-branch
+    run "$RALPH" clean
+    [[ "$status" -eq 0 ]]
+    [[ ! -e ".ralph/feature-branch" ]]
+    [[ "$output" == *"Deleted: .ralph/feature-branch"* ]]
+}

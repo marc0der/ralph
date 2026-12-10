@@ -59,3 +59,12 @@ load test_helper
     run find .ralph -name ralph.yaml
     [[ -z "$output" ]]
 }
+
+@test "archive moves .ralph/feature-branch with the cycle" {
+    mkdir -p .ralph
+    echo "feat/checkout-flow" > .ralph/feature-branch
+    run "$RALPH" archive
+    [[ "$status" -eq 0 ]]
+    [[ ! -e ".ralph/feature-branch" ]]
+    [[ "$(cat .ralph/[0-9]*-[0-9]*/feature-branch)" == "feat/checkout-flow" ]]
+}
