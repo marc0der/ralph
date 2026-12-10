@@ -3597,16 +3597,23 @@ cmd_auto() {
     local auto_goal=$goal
     local auto_started=""
     local auto_branch=""
+    local auto_feature_branch=""
+    local auto_branch_source=""
+    local auto_branched_repos=null
     local auto_json_kept="[]"
     local auto_json_failed=false
-    # A resume keeps the first goal, branch and start time, and the entries of
-    # the phases it passes over. A missing or broken file keeps nothing.
+    # A resume keeps the first goal, branch and start time, the cycle branch
+    # fields, and the entries of the phases it passes over. A missing or broken
+    # file keeps nothing.
     keep_earlier_auto_json() {
         local old="$run_dir/auto.json" value
         [[ -f $old ]] || return 0
         value=$(jq -je '.goal | select(type == "string")' "$old" 2>/dev/null) && auto_goal=$value
         value=$(jq -je '.branch | select(type == "string")' "$old" 2>/dev/null) && auto_branch=$value
         value=$(jq -je '.started | select(type == "string")' "$old" 2>/dev/null) && auto_started=$value
+        value=$(jq -je '.feature_branch | select(type == "string")' "$old" 2>/dev/null) && auto_feature_branch=$value
+        value=$(jq -je '.branch_source | select(type == "string")' "$old" 2>/dev/null) && auto_branch_source=$value
+        value=$(jq -ce '.branched_repos | select(type == "array")' "$old" 2>/dev/null) && auto_branched_repos=$value
         value=$(jq -ce --argjson start "$start_phase" \
             '[.phases[]? | select(type == "object" and (.phase | type) == "number" and .phase < $start)]' \
             "$old" 2>/dev/null) && auto_json_kept=$value
@@ -3625,11 +3632,16 @@ cmd_auto() {
         done
         if tmp=$(mktemp "$run_dir/auto.json.XXXXXX" 2>/dev/null) &&
             jq -n --arg goal "$auto_goal" --arg branch "$auto_branch" --arg started "$auto_started" \
+                --arg feature_branch "$auto_feature_branch" --arg branch_source "$auto_branch_source" \
+                --argjson branched_repos "$auto_branched_repos" \
                 --arg names "${RALPH_PHASES[*]}" --argjson kept "$auto_json_kept" \
                 'def unset_to_null: if . == "" then null else . end;
                  ($names | split(" ")) as $name
                  | $ARGS.positional as $p
                  | {goal: $goal, branch: $branch, started: $started,
+                    feature_branch: ($feature_branch | unset_to_null),
+                    branch_source: ($branch_source | unset_to_null),
+                    branched_repos: $branched_repos,
                     phases: [range(0; $p | length; 4) as $i
                              | {phase: ($i / 4 + 1), name: $name[$i / 4], state: $p[$i],
                                 exit: ($p[$i + 1] | unset_to_null | if . then tonumber else . end),
@@ -3901,6 +3913,16 @@ cmd_auto() {
             # A stale base resumes at plan, so the plan reads the pulled code.
             [[ $child_exit -ne 3 ]] || resume_at=$((phase_num - 1))
             [[ $child_exit -eq 0 ]] || child_exit=1
+            # A refusal before there is a name, or a failed write, records none.
+            if [[ -n $BRANCH_NAME && -f $FEATURE_BRANCH_FILE ]]; then
+                local branched
+                auto_feature_branch=${auto_feature_branch:-$BRANCH_NAME}
+                # No source means the name came from the branch file.
+                auto_branch_source=${auto_branch_source:-${BRANCH_SOURCE:-existing}}
+                # The guard keeps 'set -u' quiet about an empty array before Bash 4.4.
+                branched=$(jq -cn --argjson kept "$auto_branched_repos" '($kept // []) + $ARGS.positional' \
+                    --args ${BRANCH_CUT[@]+"${BRANCH_CUT[@]}"} 2>/dev/null) && auto_branched_repos=$branched
+            fi
         fi
         phase_exit[phase_num]=$child_exit
         phase_state[phase_num]=$outcome

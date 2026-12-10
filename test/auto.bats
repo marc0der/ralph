@@ -1164,6 +1164,87 @@ MOCK
     [[ "$(jq -r '[.phases[].state] | unique | join(",")' "$json")" == "ran,ran — feat/mock-branch in 1 repos" ]]
 }
 
+@test "auto.json records the cycle branch, its source and the cut repositories" {
+    git branch -M main
+    create_committing_backend
+    run_auto --skip-push
+    [[ "$status" -eq 0 ]]
+
+    local -a runs=(.ralph/logs/*/)
+    local json="${runs[0]}auto.json"
+    [[ "$(jq -r '.feature_branch' "$json")" == "feat/mock-branch" ]]
+    [[ "$(jq -r '.branch_source' "$json")" == "model" ]]
+    [[ "$(jq -c '.branched_repos' "$json")" == '["."]' ]]
+    [[ "$(jq -r '.branch' "$json")" == "main" ]]
+}
+
+@test "a resume after a failed cut appends the rest to branched_repos with no model call" {
+    seed_branch_resume_in_source_a
+    # A branch named feat leaves no room for refs/heads/feat/<slug>.
+    git -C source/a branch feat
+    run_auto --resume --skip-push
+    [[ "$status" -eq 1 ]]
+    local -a runs=(.ralph/logs/*/)
+    local json="${runs[0]}auto.json"
+    jq -e '[.feature_branch, .branch_source, .branched_repos] == ["feat/mock-branch", "model", ["."]]' "$json"
+
+    git -C source/a branch -q -D feat
+    run_auto --resume --skip-push
+    [[ "$status" -eq 0 ]]
+    jq -e '[.feature_branch, .branch_source, .branched_repos]
+        == ["feat/mock-branch", "model", [".", "./source/a"]]' "$json"
+    [[ "$(wc -l < "${runs[0]}branch/metrics.jsonl")" -eq 1 ]]
+}
+
+@test "a resume keeps the recorded feature_branch over an edited branch file" {
+    git branch feat
+    seed_branch_resume <<< "- [ ] **open**"
+    run_auto --resume --skip-push
+    [[ "$status" -eq 1 ]]
+
+    git branch -q -D feat
+    echo "feat/edited" > .ralph/feature-branch
+    run_auto --resume --skip-push
+    [[ "$status" -eq 0 ]]
+
+    local -a runs=(.ralph/logs/*/)
+    jq -e '[.feature_branch, .branch_source, .branched_repos] == ["feat/mock-branch", "model", ["."]]' \
+        "${runs[0]}auto.json"
+}
+
+@test "auto.json records a name from the branch file as existing" {
+    seed_branch_resume <<< "- [ ] **open**"
+    echo "feat/recorded" > .ralph/feature-branch
+    run_auto --resume --skip-push
+    [[ "$status" -eq 0 ]]
+
+    local -a runs=(.ralph/logs/*/)
+    jq -e '[.feature_branch, .branch_source, .branched_repos] == ["feat/recorded", "existing", ["."]]' \
+        "${runs[0]}auto.json"
+}
+
+@test "auto.json records an empty branched_repos when every repository is on the branch" {
+    seed_branch_resume <<< "- [ ] **open**"
+    git checkout -q -b feat/mine
+    run_auto --resume --skip-push
+    [[ "$status" -eq 0 ]]
+
+    local -a runs=(.ralph/logs/*/)
+    jq -e '[.feature_branch, .branch_source, .branched_repos] == ["feat/mine", "existing", []]' \
+        "${runs[0]}auto.json"
+}
+
+@test "auto.json records no cycle branch when the branch file cannot be written" {
+    seed_branch_resume <<< "- [ ] **open**"
+    mkdir .ralph/feature-branch
+    run_auto --resume --skip-push
+    [[ "$status" -eq 1 ]]
+
+    local -a runs=(.ralph/logs/*/)
+    jq -e '.phases[3].state == "failed — exit 1"
+        and ([.feature_branch, .branch_source, .branched_repos] == [null, null, null])' "${runs[0]}auto.json"
+}
+
 @test "auto.json holds the finished phases and the unreached ones while a phase runs" {
     create_committing_backend
     mv "$TEST_DIR/bin/claude" "$TEST_DIR/bin/claude.real"
@@ -1182,6 +1263,9 @@ MOCK
 
     [[ "$(jq -r '[.phases[].state] | join(",")' "$BATS_TEST_TMPDIR/during-plan.json")" \
         == "ran,ran,not reached,not reached,not reached,not reached,not reached,not reached" ]]
+    jq -e 'has("feature_branch") and has("branch_source") and has("branched_repos")
+        and ([.feature_branch, .branch_source, .branched_repos] == [null, null, null])' \
+        "$BATS_TEST_TMPDIR/during-plan.json"
 }
 
 @test "auto.json records the failed phase and the unreached ones after an abort" {
@@ -1289,7 +1373,9 @@ MOCK
 
     local -a runs=(.ralph/logs/*/)
     local json="${runs[0]}auto.json"
-    jq '.goal = "first goal" | .branch = "first-branch" | .started = "2001-02-03T04:05:06Z"' "$json" > "$BATS_TEST_TMPDIR/first.json"
+    jq '.goal = "first goal" | .branch = "first-branch" | .started = "2001-02-03T04:05:06Z"
+        | .feature_branch = "feat/first" | .branch_source = "fallback" | .branched_repos = ["./first"]' \
+        "$json" > "$BATS_TEST_TMPDIR/first.json"
     cp "$BATS_TEST_TMPDIR/first.json" "$json"
 
     PATH="$TEST_DIR/bin:$PATH" DEVCONTAINER=true run "$RALPH" auto --resume --skip-push -g "second goal"
@@ -1298,6 +1384,7 @@ MOCK
     [[ "$(jq -r '.goal, .branch, .started' "$json")" == $'first goal\nfirst-branch\n2001-02-03T04:05:06Z' ]]
     [[ "$(jq -c '.phases[:7]' "$json")" == "$(jq -c '.phases[:7]' "$BATS_TEST_TMPDIR/first.json")" ]]
     jq -e '.phases[7] | .name == "retro" and .state == "ran" and .exit == 0' "$json"
+    jq -e '[.feature_branch, .branch_source, .branched_repos] == ["feat/first", "fallback", ["./first"]]' "$json"
 }
 
 @test "--resume writes a fresh auto.json over a broken one" {
