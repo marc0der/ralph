@@ -22,7 +22,6 @@ git clone git@github.com:marc0der/ralph.git && cd ralph && ./install.sh
 cd your-project
 ralph sandbox                          # step into an isolated container
 ralph init                             # create the plan and progress files
-git add specs/my-feature.md && git commit -m 'docs(specs): add my feature'
 ralph plan -g specs/my-feature.md
 ralph build
 ```
@@ -68,19 +67,30 @@ ralph build                            # sonnet follows the steps
 
 ## Running unattended
 
-`ralph auto` runs the whole cycle in one go: `archive`, `init`, `plan`, `build`, `review`, `fix` to fix what review found, and a final `retro` to keep what the cycle taught.
+`ralph auto` runs the whole cycle in one go, in eight phases: `archive`, `init`, `plan`, `branch`, `build`, `review`, `fix` to fix what review found, and a final `retro` to keep what the cycle taught.
 
 ```bash
-git add specs/checkout-flow.md && git commit -m 'docs(specs): add checkout flow'
 ralph auto -g specs/checkout-flow.md
 ```
 
 - **It skips what has nothing to do.** A build with no open tasks, or a review with unfinished work, is skipped rather than failed.
 - **It only runs in a container.** Outside one it refuses to start. Pass `--force` if your runner is already isolated.
-- **It tells you what happened.** At the end you get a `Lifecycle summary`, one row per phase: ran, skipped and why, failed, or not reached.
+- **It tells you what happened.** At the end you get a `Lifecycle summary`, one row per phase: ran, skipped or refused and why, failed, or not reached.
 - **It can pick up where it stopped.** After a failure or `Ctrl-C`, fix the problem and run `ralph auto --resume -g specs/checkout-flow.md`. It never re-runs `archive` or `init`.
 
-`--dry-run` shows the seven commands it would run, without running any. Every phase gets your `-m`, `-b`, `-e`, `--skip-push`, `--push`, `--no-metrics`, `--metrics`, `-q` and `--verbose` flags, which beat every section of the config file. Only `-n` is refused, because each phase sizes itself.
+`--dry-run` shows the eight phases and what each would run, without running any. Every phase gets your `-m`, `-b`, `-e`, `--skip-push`, `--push`, `--no-metrics`, `--metrics`, `-q` and `--verbose` flags, which beat every section of the config file. Only `-n` is refused, because each phase sizes itself.
+
+### The cycle's branch
+
+The `branch` phase keeps the cycle off your default branch, and only `auto` has it. After `plan`, one short model call names a feature branch, such as `feat/checkout-flow`, and ralph cuts it in the workspace and in every repository the plan touches. If those repositories already share a feature branch, the cycle stays on it. Pass `--no-branch` to stay on whatever is checked out.
+
+With the phase on, `auto` refuses, and says what to do, when:
+
+- a repository it would branch from can't be fetched, or is behind or has diverged from `origin/<default>`;
+- a repository is still on the previous cycle's branch, so check out the default branch before your next goal;
+- the repositories the plan touches are on a mix of branches, such as `main` in one and a feature branch in another.
+
+While `.ralph/feature-branch` holds the cycle's branch, `build` and `fix` fail rather than push a repository that is on its default branch.
 
 ## Day to day
 
@@ -115,12 +125,12 @@ ralph build -b copilot -n 10   # use Copilot, at most 10 passes
 ralph build -m haiku           # use a different model
 ```
 
-| Backend   | Default model               |
-|-----------|-----------------------------|
-| `claude`  | opus or sonnet, by phase    |
-| `codex`   | `gpt-5.2-codex`             |
-| `copilot` | `claude-sonnet-4.6`         |
-| `pi`      | `anthropic/claude-opus-4-8` |
+| Backend   | Default model                   |
+|-----------|---------------------------------|
+| `claude`  | opus, sonnet or haiku, by phase |
+| `codex`   | `gpt-5.2-codex`                 |
+| `copilot` | `claude-sonnet-4.6`             |
+| `pi`      | `anthropic/claude-opus-4-8`     |
 
 ### Watching a run
 
@@ -154,7 +164,7 @@ Outside a container, ralph warns you and asks `Continue anyway? [y/N]` before it
 
 **The config file.** A YAML file sets the backend, model, effort, iteration count and loop tuning for each phase. Ralph reads `./ralph.yaml` when it exists and ignores the central copy, otherwise `~/.config/ralph/config.yaml`, which `install.sh` writes on every install, otherwise nothing, and then it uses the built-in defaults. The winning file is read whole: a key it leaves out takes the built-in default, never the central copy's value. A CLI flag beats the file. `ralph init --config` copies the central copy into your project as `ralph.yaml`, which `ralph init` gitignores.
 
-The file holds up to six sections: `defaults`, `plan`, `build`, `fix`, `review` and `retro`. Each phase section inherits from `defaults` key by key, but when it sets a different `backend` it inherits no `model`, `effort` or `extra_args`. `fix` configures `ralph fix`, the build that `auto` runs as phase 6, before `retro`, and does not inherit from `build`. Ralph validates the whole file before every run, so a typo in one section fails every phase.
+The file holds up to seven sections: `defaults`, `plan`, `branch`, `build`, `fix`, `review` and `retro`. Each phase section inherits from `defaults` key by key, but when it sets a different `backend` it inherits no `model`, `effort` or `extra_args`. `fix` configures `ralph fix`, the build that `auto` runs as phase 7, before `retro`, and does not inherit from `build`. Ralph validates the whole file before every run, so a typo in one section fails every phase.
 
 | Key             | Type                                    | Phases           | Default                                   | Flag |
 |-----------------|-----------------------------------------|------------------|-------------------------------------------|------|
@@ -168,12 +178,14 @@ The file holds up to six sections: `defaults`, `plan`, `build`, `fix`, `review` 
 | `headroom_pct`  | non-negative integer                    | build, fix       | `20`                                      | none |
 | `noop_patience` | positive integer                        | build, fix       | `2`                                       | none |
 | `skip_push`     | boolean                                 | build, fix       | `false`                                   | `--skip-push` / `--push` |
+| `enabled`       | boolean                                 | branch           | `true`                                    | `--no-branch` / `--branch` |
 
 With the `claude` backend, a phase that gets no `model` or `effort` from a flag or the file takes these defaults. A flag, a section key or a `defaults` key beats them. The other backends keep their default model and pass no effort flag.
 
 | Phase    | Model    | Effort   |
 |----------|----------|----------|
 | `plan`   | `opus`   | `xhigh`  |
+| `branch` | `haiku`  | `low`    |
 | `build`  | `sonnet` | `xhigh`  |
 | `review` | `opus`   | `max`    |
 | `fix`    | `opus`   | `high`   |
@@ -181,7 +193,7 @@ With the `claude` backend, a phase that gets no `model` or `effort` from a flag 
 
 `skip_push` governs every repository the cycle moved, and the workspace. `defaults` takes only the keys whose phases read "all". `iterations` turns self-sizing off, so a section that sets it can't also set `headroom_pct` or `noop_patience`. Every run prints a run card to stderr naming the file, the section and the values it used.
 
-**Commit style.** The build prompt asks for small [Conventional Commits](https://www.conventionalcommits.org/), with only the relevant files staged. The planner edits specs but commits nothing. When the plan run ends, Ralph commits the planner's spec changes as one `docs(specs)` commit per repository. The plan file, progress log and `.ralph/` are never committed. Edit `PROMPT_build.md` to change this.
+**Commit style.** The build prompt asks for small [Conventional Commits](https://www.conventionalcommits.org/), with only the relevant files staged. The planner edits specs but commits nothing. Before their first pass, `build` and `fix` commit what is uncommitted under `specs/`, the plan's changes and yours, as one `docs(specs)` commit per repository. The plan file, progress log and `.ralph/` are never committed. Edit `PROMPT_build.md` to change this.
 
 **Further reading:**
 - [docs/plan-format.md](docs/plan-format.md): what a plan item looks like and the rules it follows
@@ -195,10 +207,10 @@ With the `claude` backend, a phase that gets no `model` or `effort` from a flag 
 |---------------------|--------------|
 | `plan`              | Turn a goal into `IMPLEMENTATION_PLAN.md`. Requires `-g`. At most 3 passes |
 | `build`             | Implement, test, commit and push the next open item (default: open items plus 20% headroom) |
-| `fix`               | Run `build` with the `fix` section of the config file. `auto` runs it as phase 6 |
+| `fix`               | Run `build` with the `fix` section of the config file. `auto` runs it as phase 7 |
 | `review`            | Review the cycle's work against its specs, rules and catalogue, and add findings as new items. One pass |
 | `retro`             | Distil the cycle's `PROGRESS.md` into `.ralph/learnings.md`. One pass |
-| `auto`              | Run the whole lifecycle unattended: archive, init, plan, build, review, fix, retro. Requires `-g`; refuses to run outside a container |
+| `auto`              | Run the whole lifecycle unattended: archive, init, plan, branch, build, review, fix, retro. Requires `-g`; refuses to run outside a container |
 | `sandbox`           | Enter this project's devcontainer. `--rebuild` rebuilds the image |
 | `sandbox clean`     | Remove this project's devcontainer |
 | `init`              | Create `IMPLEMENTATION_PLAN.md`, `PROGRESS.md` and `specs/`. `--prompts` also copies the prompts, `--config` copies the config file to `ralph.yaml` |
@@ -226,6 +238,8 @@ With the `claude` backend, a phase that gets no `model` or `effort` from a flag 
 | `-y`, `--yes`        | Skip the `Continue anyway? [y/N]` prompt outside a sandbox |
 | `--resume`           | `auto` only: continue from the phase that failed |
 | `--force`            | `auto` only: run outside a container |
+| `--no-branch`        | `auto` only: skip the `branch` phase, overriding `enabled: true` |
+| `--branch`           | `auto` only: run the `branch` phase, overriding `enabled: false` |
 | `-h`, `--help`       | Show help |
 
 ### Files
