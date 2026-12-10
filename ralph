@@ -879,6 +879,18 @@ resolve_section_backend() {
     RESOLVED_EFFORT="$effort"
 }
 
+# Deliver the prompt the way the backend expects and stream stdout to our
+# caller. `printf '%s\n'` rather than `echo`, so a prompt starting with -n
+# or -e reaches the backend verbatim instead of being read as options.
+run_backend() {
+    local prompt="$1"
+    if [[ "$BACKEND_STDIN_PROMPT" == "true" ]]; then
+        printf '%s\n' "$prompt" | "${BACKEND_CMD[@]}"
+    else
+        "${BACKEND_CMD[@]}" "$prompt"
+    fi
+}
+
 # specs/019-phase-config.md §8. Checks every section, not only the one the run
 # reads, so a typo in review fails a build. Prints every error, then exits 1.
 validate_config() {
@@ -2754,17 +2766,6 @@ cmd_loop() {
         fi
     }
 
-    # Deliver the prompt the way the backend expects and stream stdout to our
-    # caller. `printf '%s\n'` rather than `echo`, so a prompt starting with -n
-    # or -e reaches the backend verbatim instead of being read as options.
-    run_backend() {
-        if [[ "$BACKEND_STDIN_PROMPT" == "true" ]]; then
-            printf '%s\n' "$prompt" | "${BACKEND_CMD[@]}"
-        else
-            "${BACKEND_CMD[@]}" "$prompt"
-        fi
-    }
-
     # One temp file backs the raw backend stream for the whole run when
     # metrics are off. The template is explicit because argless `mktemp` is a
     # GNU extension that fails on BSD and macOS, which would silently strand
@@ -2951,15 +2952,15 @@ cmd_loop() {
             fi
             set +e
             if $live_render; then
-                run_backend 2> >(stderr_handler) \
+                run_backend "$prompt" 2> >(stderr_handler) \
                     | tee "$raw_file" \
                     | { jq -rR --unbuffered \
                             "$JQ_LIVE_PRELUDE fromjson? // empty | $BACKEND_JQ_LIVE" \
                             >&2 2>/dev/null || { cat >/dev/null; false; }; }
             elif [[ -n "$raw_file" ]]; then
-                run_backend 2> >(stderr_handler) | tee "$raw_file" > /dev/null
+                run_backend "$prompt" 2> >(stderr_handler) | tee "$raw_file" > /dev/null
             else
-                fallback_output=$(run_backend 2> >(stderr_handler))
+                fallback_output=$(run_backend "$prompt" 2> >(stderr_handler))
             fi
             st=("${PIPESTATUS[@]}")
             set -e
