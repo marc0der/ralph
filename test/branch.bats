@@ -1054,10 +1054,10 @@ MOCK
 }
 
 # Run branch_cut_set in this shell as a caller does, then print what it sets.
-# $1 is the goal; $2 is the cycle branch.
+# $1 is the cycle branch; $2 is the goal.
 cut_set() {
     local call
-    printf -v call 'branch_cut_set %q %q' "a goal" "${1:-}"
+    printf -v call 'branch_cut_set %q %q' "${2:-a goal}" "${1:-}"
     run --separate-stderr ralph_fn eval "code=0; $call || code=\$?
         printf 'code=%s\nstate=%s\nname=%s\n' \"\$code\" \"\$BRANCH_STATE\" \"\$BRANCH_NAME\"
         printf 'cut=%s\n' \"\${BRANCH_TO_CUT[@]}\""
@@ -1169,4 +1169,52 @@ Check out main in ./source/a, then run 'ralph auto --resume'." ]
     cut_set
 
     [ "$output" = $'code=0\nstate=\nname=\ncut=.\ncut=./source/a' ]
+}
+
+@test "branch_cut_set refuses a nested repository behind origin/main" {
+    plan_in_source_a
+    add_origin source/a "$TEST_DIR/a.git"
+    advance_origin "$TEST_DIR/a.git"
+
+    cut_set
+
+    [[ "$output" == $'code=3\nstate=refused — ./source/a not at origin/main\n'* ]]
+    [ "$stderr" = "Error: ./source/a is not at origin/main; the branch phase cuts the feature branch from there.
+Pull or push main in ./source/a, then run 'ralph auto --resume'." ]
+}
+
+@test "branch_cut_set refuses a stale nested repository beside the cycle branch" {
+    plan_in_source_a
+    add_origin source/a "$TEST_DIR/a.git"
+    advance_origin "$TEST_DIR/a.git"
+    git checkout --quiet -b feat/x
+
+    cut_set feat/x
+
+    [[ "$output" == "code=3"* ]]
+}
+
+@test "branch_cut_set does not check the workspace base again" {
+    plan_in_source_a
+    add_origin . "$TEST_DIR/origin.git"
+    advance_origin "$TEST_DIR/origin.git"
+    touch source/a/goal.md
+
+    # A goal in source/a, so that only the workspace's own exclusion applies.
+    cut_set "" source/a/goal.md
+
+    [ "$output" = $'code=0\nstate=\nname=\ncut=.\ncut=./source/a' ]
+    [ -z "$stderr" ]
+}
+
+@test "branch_cut_set does not check the goal repository base again" {
+    plan_in_source_a
+    add_origin source/a "$TEST_DIR/a.git"
+    advance_origin "$TEST_DIR/a.git"
+    touch source/a/goal.md
+
+    cut_set "" source/a/goal.md
+
+    [ "$output" = $'code=0\nstate=\nname=\ncut=.\ncut=./source/a' ]
+    [ -z "$stderr" ]
 }

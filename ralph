@@ -1415,8 +1415,8 @@ mixed_branch_listing() {
 # call it outside a command substitution. $1 is the goal; $2 is the cycle branch,
 # or empty before there is one.
 branch_cut_set() {
-    local cycle="$2" repo previous listing
-    local -a members
+    local cycle="$2" repo previous listing goal_owner stale default
+    local -a members unchecked=()
     BRANCH_TO_CUT=()
     BRANCH_STATE=""
     BRANCH_NAME="$cycle"
@@ -1446,6 +1446,23 @@ branch_cut_set() {
     if (( ${#BRANCH_TO_CUT[@]} == 0 )); then
         # shellcheck disable=SC2034  # returned to the caller
         BRANCH_STATE="skipped — already on $BRANCH_NAME"
+        return 0
+    fi
+
+    # The check before plan verifies the workspace and the goal repository.
+    goal_owner=$(goal_repo "$1")
+    for repo in "${BRANCH_TO_CUT[@]}"; do
+        [[ "$repo" == "." || "$repo" == "$goal_owner" ]] || unchecked+=("$repo")
+    done
+    # The guard keeps 'set -u' quiet about an empty array before Bash 4.4.
+    if (( ${#unchecked[@]} )) && stale=$(have_stale_base_repo "${unchecked[@]}"); then
+        repo=${stale% *}
+        default=${stale##* }
+        echo "Error: $repo is not at origin/$default; the branch phase cuts the feature branch from there." >&2
+        echo "Pull or push $default in $repo, then run 'ralph auto --resume'." >&2
+        # shellcheck disable=SC2034  # returned to the caller
+        BRANCH_STATE="refused — $repo not at origin/$default"
+        return 3
     fi
 }
 
