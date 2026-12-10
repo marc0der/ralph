@@ -3555,14 +3555,18 @@ cmd_auto() {
     config_file=$(resolve_config)
     [[ -z "$config_file" ]] || require_valid_config "$config_file"
 
-    # Report state (§6). One row state per phase, indexed 1-7. The report is the
+    # Report state (§6). One row state per phase, indexed from 1. The report is the
     # product of the command, so auto_report prints it on every exit path:
     # success, abort, rejected precondition, and interrupt. States seed to
     # 'not reached' so an abort leaves every later phase honestly unreached.
-    local -a phase_state=('' 'not reached' 'not reached' 'not reached' 'not reached' 'not reached' 'not reached' 'not reached')
-    local -a phase_exit=('' '' '' '' '' '' '' '')
-    local -a phase_started=('' '' '' '' '' '' '' '')
-    local -a phase_ended=('' '' '' '' '' '' '' '')
+    local phase_count=${#RALPH_PHASES[@]} _p
+    local -a phase_state=('') phase_exit=('') phase_started=('') phase_ended=('')
+    for ((_p = 1; _p <= phase_count; _p++)); do
+        phase_state[_p]='not reached'
+        phase_exit[_p]=''
+        phase_started[_p]=''
+        phase_ended[_p]=''
+    done
     local auto_resume_notice=""
     local run_dir=""
     local recorded_run=""
@@ -3650,8 +3654,8 @@ cmd_auto() {
         fi
         local recorded_phase
         recorded_phase=$(sed -n 's/^phase=//p' "$AUTO_STATE_FILE" | head -n1)
-        if [[ ! $recorded_phase =~ ^[1-7]$ ]]; then
-            echo "Error: '$AUTO_STATE_FILE' has no valid 'phase' (1-7) to resume." >&2
+        if [[ ! $recorded_phase =~ ^[1-9][0-9]?$ ]] || ((recorded_phase > phase_count)); then
+            echo "Error: '$AUTO_STATE_FILE' has no valid 'phase' (1-$phase_count) to resume." >&2
             auto_report
             exit 1
         fi
@@ -3675,8 +3679,7 @@ cmd_auto() {
         echo "$auto_resume_notice" >&2
         # Phases below the entry point were passed over by --resume, not skipped
         # for a plan reason; mark them distinctly so the report is unambiguous.
-        local _p
-        for ((_p = 1; _p <= ${#RALPH_PHASES[@]}; _p++)); do
+        for ((_p = 1; _p <= phase_count; _p++)); do
             [[ $_p -lt $start_phase ]] && phase_state[_p]="skipped — resumed at phase $start_phase"
         done
     else
@@ -3762,23 +3765,23 @@ cmd_auto() {
         write_auto_json
 
         # Guards read the plan as it stands on disk right now, never a decision
-        # made earlier in the run. build (4) and fix (6) need both artifacts and an
-        # open item, and refuse a dirty specs/ on a detached HEAD; review (5)
+        # made earlier in the run. build and fix need both artifacts and an
+        # open item, and refuse a dirty specs/ on a detached HEAD; review
         # needs both artifacts, a shipped item, no open item, and a cycle base.
         # The guards mirror the hard stops in require_open_items,
         # require_attached_dirty_spec_repos and require_review_preconditions, so
         # auto never starts a child that exits 1 on a gate. A guarded-out phase
-        # is skipped, not an abort. Plan (3) mirrors require_fresh_cycle as a
+        # is skipped, not an abort. Plan mirrors require_fresh_cycle as a
         # refusal instead: only --resume can reach it over a stale base.
-        case $phase_num in
-            3)
+        case $phase in
+            plan)
                 if have_stale_cycle_base; then
                     echo "Error: .ralph/cycle-base is left from a cycle that was built but not archived." >&2
                     echo "Re-run 'ralph auto -g <goal>' without --resume; phase 1 archives the old cycle." >&2
                     auto_report
                     exit 1
                 fi ;;
-            4|6)
+            build|fix)
                 if [[ ! -f IMPLEMENTATION_PLAN.md || ! -f PROGRESS.md ]]; then
                     phase_state[phase_num]="skipped — no plan artifacts"; continue
                 elif ! have_open_items; then
@@ -3793,7 +3796,7 @@ cmd_auto() {
                     auto_report
                     exit 1
                 fi ;;
-            5)
+            review)
                 if [[ ! -f IMPLEMENTATION_PLAN.md || ! -f PROGRESS.md ]]; then
                     phase_state[phase_num]="skipped — no plan artifacts"; continue
                 elif ! have_shipped_items; then
@@ -3803,7 +3806,7 @@ cmd_auto() {
                 elif [[ ! -f "$CYCLE_BASE_FILE" ]]; then
                     phase_state[phase_num]="skipped — no cycle base"; continue
                 fi ;;
-            7)
+            retro)
                 if ! have_progress_entries; then
                     phase_state[phase_num]="skipped — no progress entries"; continue
                 fi ;;
@@ -3827,10 +3830,10 @@ cmd_auto() {
         fi
         phase_state[phase_num]="ran"
 
-        # Phase 2 asserts what init was supposed to scaffold. cmd_init exits 0
+        # After init, assert what it was supposed to scaffold. cmd_init exits 0
         # even when a template is missing, leaving the artifact absent, so plan
-        # (phase 3) would hard-stop and abort. Fail the lifecycle here instead.
-        if [[ $phase_num -eq 2 ]]; then
+        # would hard-stop and abort. Fail the lifecycle here instead.
+        if [[ $phase == init ]]; then
             local f
             for f in IMPLEMENTATION_PLAN.md PROGRESS.md; do
                 if [[ ! -f $f ]]; then
@@ -3842,7 +3845,7 @@ cmd_auto() {
         fi
     done
 
-    # Reaching phase 7 is a completed lifecycle, including one that skipped
+    # Reaching the last phase is a completed lifecycle, including one that skipped
     # phases; remove the state file so a later --resume finds nothing.
     rm -f "$AUTO_STATE_FILE"
     auto_report

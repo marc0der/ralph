@@ -395,6 +395,14 @@ assert_resume_refuses_detached_dirty_specs() {
     [[ "$output" == *"has no valid 'phase' (1-7) to resume."* ]]
 }
 
+@test "--resume rejects a recorded phase of 0" {
+    create_committing_backend
+    seed_resume_state 0
+    run_auto --resume --skip-push --no-metrics
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"has no valid 'phase' (1-7) to resume."* ]]
+}
+
 @test "--resume from phase 1 still enters at phase 3" {
     create_committing_backend
     seed_resume_state 1
