@@ -3468,6 +3468,7 @@ write_auto_state() {
         echo "child_exit=$3"
         echo "failed_at=$(utc_now)"
         echo "run=$4"
+        echo "phases=${#RALPH_PHASES[@]}"
     } > "$AUTO_STATE_FILE"
 }
 
@@ -3656,6 +3657,11 @@ cmd_auto() {
         recorded_phase=$(sed -n 's/^phase=//p' "$AUTO_STATE_FILE" | head -n1)
         if [[ ! $recorded_phase =~ ^[1-9][0-9]?$ ]] || ((recorded_phase > phase_count)); then
             echo "Error: '$AUTO_STATE_FILE' has no valid 'phase' (1-$phase_count) to resume." >&2
+            auto_report
+            exit 1
+        fi
+        if ! grep -qx "phases=$phase_count" "$AUTO_STATE_FILE"; then
+            echo "Error: $AUTO_STATE_FILE predates the branch phase; re-run 'ralph auto -g <goal>' without --resume." >&2
             auto_report
             exit 1
         fi

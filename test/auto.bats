@@ -23,7 +23,7 @@ seed_resume_state() {
     cp "$RALPH_CONFIG_DIR/templates/IMPLEMENTATION_PLAN.md" IMPLEMENTATION_PLAN.md
     echo "# progress" > PROGRESS.md
     mkdir -p .ralph
-    printf 'phase=%s\nphase_name=x\nchild_exit=1\nfailed_at=x\n' "$phase" > .ralph/auto-state
+    printf 'phase=%s\nphase_name=x\nchild_exit=1\nfailed_at=x\nphases=7\n' "$phase" > .ralph/auto-state
 }
 
 # Seed a resume at phase $1 over a detached workspace whose specs/ is dirty,
@@ -321,6 +321,7 @@ assert_resume_refuses_detached_dirty_specs() {
     [[ -f .ralph/auto-state ]]
     grep -q '^phase=3$' .ralph/auto-state
     grep -q '^child_exit=3$' .ralph/auto-state
+    grep -q '^phases=7$' .ralph/auto-state
 }
 
 @test "a completed lifecycle removes .ralph/auto-state" {
@@ -395,12 +396,35 @@ assert_resume_refuses_detached_dirty_specs() {
     [[ "$output" == *"has no valid 'phase' (1-7) to resume."* ]]
 }
 
+@test "--resume refuses a state file without the phase count" {
+    create_committing_backend
+    seed_resume_state 3
+    sed -i.bak '/^phases=/d' .ralph/auto-state && rm .ralph/auto-state.bak
+    git add -A -- .; git commit -q -m seed
+    run_auto --resume --skip-push --no-metrics
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"Error: .ralph/auto-state predates the branch phase; re-run 'ralph auto -g <goal>' without --resume."* ]]
+    [[ "$output" == *"Lifecycle summary"* ]]
+    [[ "$output" == *"3 plan      not reached"* ]]
+    grep -q '^phase=3$' .ralph/auto-state
+}
+
 @test "--resume rejects a recorded phase of 0" {
     create_committing_backend
     seed_resume_state 0
     run_auto --resume --skip-push --no-metrics
     [[ "$status" -eq 1 ]]
     [[ "$output" == *"has no valid 'phase' (1-7) to resume."* ]]
+}
+
+@test "--resume refuses a state file with another phase count" {
+    create_committing_backend
+    seed_resume_state 3
+    sed -i.bak 's/^phases=.*/phases=6/' .ralph/auto-state && rm .ralph/auto-state.bak
+    git add -A -- .; git commit -q -m seed
+    run_auto --resume --skip-push --no-metrics
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"predates the branch phase"* ]]
 }
 
 @test "--resume from phase 1 still enters at phase 3" {
