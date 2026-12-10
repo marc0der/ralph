@@ -1029,6 +1029,15 @@ count_cited_specs() {
     cited_specs | grep -c '^' || true
 }
 
+plan_open_item_files() {
+    plan_items_body | awk '
+        /^- \[/ { open = /^- \[ \]/ }
+        open && $1 == "Files:" {
+            n = split($0, part, "`")
+            for (i = 2; i <= n; i += 2) print part[i]
+        }'
+}
+
 # Plan predicates shared by require_open_items, require_fresh_cycle,
 # require_review_preconditions and auto's guards, so every caller asks "can
 # this mode run?" the same way.
@@ -1263,6 +1272,23 @@ goal_repo() {
     else
         echo .
     fi
+}
+
+branch_repo_set() {
+    local members path line
+    members=$(
+        echo .
+        while IFS= read -r path; do
+            owning_repo "$path"
+        done < <(plan_open_item_files)
+        dirty_spec_repos
+    )
+    while IFS= read -r line; do
+        line=${line% *}
+        if grep -qxF -- "$line" <<< "$members"; then
+            echo "$line"
+        fi
+    done < <(repo_state)
 }
 
 # Record the cycle base once; a later build in the same cycle keeps the first base.

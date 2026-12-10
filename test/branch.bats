@@ -10,6 +10,11 @@ seed_origin_head() {
     git -C "$1" symbolic-ref refs/remotes/origin/HEAD "refs/remotes/origin/$2"
 }
 
+# Write a plan whose '## Items' section is stdin.
+write_plan() {
+    { printf '# Implementation Plan\n\n## Items\n\n'; cat; } > IMPLEMENTATION_PLAN.md
+}
+
 @test "default_branch prints the origin/HEAD target ahead of a local main" {
     git branch -M main
     seed_origin_head . release/next
@@ -190,4 +195,84 @@ seed_origin_head() {
 
     [ "$status" -eq 0 ]
     [ "$output" = "." ]
+}
+
+@test "branch_repo_set prints the workspace and the repository of a named file" {
+    init_repo source/a
+    init_repo source/b
+    write_plan <<'PLAN'
+- [ ] **Task**
+  Files: `source/a/x.md`
+PLAN
+
+    run ralph_fn branch_repo_set
+
+    [ "$status" -eq 0 ]
+    [ "$output" = $'.\n./source/a' ]
+}
+
+@test "branch_repo_set reads only the Files line of open items below Items" {
+    init_repo source/a
+    cat > IMPLEMENTATION_PLAN.md <<'PLAN'
+# Implementation Plan
+
+## Entry Format
+
+- [ ] **Exemplar**
+  Files: `source/a/x.md`
+
+## Items
+
+- [ ] **Open without files**
+  Scope: Leave `source/a/x.md` alone.
+- [x] **Shipped**
+  Files: `source/a/x.md`
+- [~] **Superseded**
+  Files: `source/a/x.md`
+PLAN
+
+    run ralph_fn branch_repo_set
+
+    [ "$status" -eq 0 ]
+    [ "$output" = "." ]
+}
+
+@test "branch_repo_set maps a new path to the repository of its deepest parent" {
+    init_repo source/a
+    write_plan <<'PLAN'
+- [ ] **Task**
+  Files: `source/a/new/deeper/x.md`
+PLAN
+
+    run ralph_fn branch_repo_set
+
+    [ "$output" = $'.\n./source/a' ]
+}
+
+@test "branch_repo_set prints each repository once, in repo_state order" {
+    init_repo source/a
+    init_repo source/b
+    write_plan <<'PLAN'
+- [ ] **First**
+  Files: `source/b/x.md`, `source/a/y.md`
+- [ ] **Second**
+  Files: `source/b/z.md`, `ralph`
+PLAN
+
+    run ralph_fn branch_repo_set
+
+    [ "$output" = $'.\n./source/a\n./source/b' ]
+}
+
+@test "branch_repo_set adds a nested repository with a dirty specs directory" {
+    init_repo source/a
+    init_repo source/b
+    mkdir source/b/specs
+    echo "# Spec" > source/b/specs/x.md
+    write_plan < /dev/null
+
+    run ralph_fn branch_repo_set
+
+    [ "$status" -eq 0 ]
+    [ "$output" = $'.\n./source/b' ]
 }
