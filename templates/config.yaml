@@ -118,7 +118,7 @@ review:
   # extra_args: []
 
 fix:
-  # fix runs `ralph fix`, auto's phase 6. It does not inherit from build.
+  # fix runs `ralph fix`, auto's phase 7. It does not inherit from build.
 
   # backend: one of claude, codex, copilot, pi. Phases: all. Flag: -b.
   # Unset: the defaults backend applies. A different backend inherits no

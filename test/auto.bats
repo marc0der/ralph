@@ -1,8 +1,8 @@
 #!/usr/bin/env bats
 
-# Auto lifecycle suite (specs/012-auto-lifecycle.md §11). auto runs the seven phases
-# archive → init → plan → build → review → fix → retro as children of the same
-# script, guards each on the plan's disk state, and reports every phase. These
+# Auto lifecycle suite (specs/012-auto-lifecycle.md §11). auto runs the eight phases
+# archive → init → plan → branch → build → review → fix → retro, all but branch
+# as children of the same script, guards each on the plan's disk state, and reports every phase. These
 # tests drive it with the phase-aware committing mock (test_helper.bash) so a
 # real lifecycle moves the plan and HEAD, and assert flag forwarding by child
 # behaviour where §11 says dry-run output cannot see it.
@@ -23,7 +23,7 @@ seed_resume_state() {
     cp "$RALPH_CONFIG_DIR/templates/IMPLEMENTATION_PLAN.md" IMPLEMENTATION_PLAN.md
     echo "# progress" > PROGRESS.md
     mkdir -p .ralph
-    printf 'phase=%s\nphase_name=x\nchild_exit=1\nfailed_at=x\nphases=7\n' "$phase" > .ralph/auto-state
+    printf 'phase=%s\nphase_name=x\nchild_exit=1\nfailed_at=x\nphases=8\n' "$phase" > .ralph/auto-state
 }
 
 # Seed a resume at phase $1 over a detached workspace whose specs/ is dirty,
@@ -137,33 +137,33 @@ assert_resume_refuses_detached_dirty_specs() {
     create_committing_backend
     run_auto --skip-push --no-metrics
     [[ "$status" -eq 0 ]]
-    [[ "$output" == *"4 build     ran"* ]]
-    [[ "$output" == *"5 review    ran"* ]]
-    [[ "$output" == *"6 fix       ran"* ]]
+    [[ "$output" == *"5 build     ran"* ]]
+    [[ "$output" == *"6 review    ran"* ]]
+    [[ "$output" == *"7 fix       ran"* ]]
 }
 
-@test "a lifecycle whose review files nothing skips phase 6 and exits 0" {
+@test "a lifecycle whose review files nothing skips phase 7 and exits 0" {
     create_committing_backend
     MOCK_REVIEW_NOOP=1 PATH="$TEST_DIR/bin:$PATH" DEVCONTAINER=true run "$RALPH" auto --skip-push --no-metrics -g "the goal"
     [[ "$status" -eq 0 ]]
-    [[ "$output" == *"5 review    ran"* ]]
-    [[ "$output" == *"6 fix       skipped"* ]]
+    [[ "$output" == *"6 review    ran"* ]]
+    [[ "$output" == *"7 fix       skipped"* ]]
 }
 
-@test "a lifecycle whose fix skips still runs phase 7 after it" {
+@test "a lifecycle whose fix skips still runs phase 8 after it" {
     create_committing_backend
     MOCK_REVIEW_NOOP=1 PATH="$TEST_DIR/bin:$PATH" DEVCONTAINER=true run "$RALPH" auto --skip-push --no-metrics -g "the goal"
     [[ "$status" -eq 0 ]]
-    [[ "$output" == *"6 fix       skipped"* ]]
-    [[ "$output" == *"7 retro     ran"* ]]
+    [[ "$output" == *"7 fix       skipped"* ]]
+    [[ "$output" == *"8 retro     ran"* ]]
 }
 
-@test "a failed retro writes phase 7 and its child exit to .ralph/auto-state" {
+@test "a failed retro writes phase 8 and its child exit to .ralph/auto-state" {
     create_committing_backend
     MOCK_RETRO_EXIT=4 PATH="$TEST_DIR/bin:$PATH" DEVCONTAINER=true run "$RALPH" auto --skip-push --no-metrics -g "the goal"
     [[ "$status" -eq 1 ]]
     [[ "$output" == *"Re-run: "*" auto --resume"* ]]
-    grep -q '^phase=7$' .ralph/auto-state
+    grep -q '^phase=8$' .ralph/auto-state
     grep -q '^child_exit=4$' .ralph/auto-state
 }
 
@@ -175,85 +175,86 @@ assert_resume_refuses_detached_dirty_specs() {
     head_before=$(git rev-parse HEAD)
     run_auto --resume --skip-push --no-metrics
     [[ "$status" -eq 0 ]]
-    [[ "$output" == *"Resumed from phase 7"* ]]
-    [[ "$output" == *"7 retro     ran"* ]]
-    [[ "$output" == *"4 build     skipped — resumed at phase 7"* ]]
+    [[ "$output" == *"Resumed from phase 8"* ]]
+    [[ "$output" == *"8 retro     ran"* ]]
+    [[ "$output" == *"5 build     skipped — resumed at phase 8"* ]]
     [[ "$(git rev-parse HEAD)" == "$head_before" ]]
     [[ ! -f .ralph/auto-state ]]
 }
 
-@test "the report prints the seven numbered phase rows" {
+@test "the report prints the eight numbered phase rows" {
     create_committing_backend
     run_auto --skip-push --no-metrics
     [[ "$output" == *"1 archive"* ]]
     [[ "$output" == *"2 init"* ]]
     [[ "$output" == *"3 plan"* ]]
-    [[ "$output" == *"7 retro"* ]]
+    [[ "$output" == *"4 branch"* ]]
+    [[ "$output" == *"8 retro"* ]]
     [[ "$output" == *"Artifacts: IMPLEMENTATION_PLAN.md and PROGRESS.md"* ]]
 }
 
 # --- Guards and skip reasons ------------------------------------------------
 
-@test "phase 5 is skipped when open items remain, naming the count" {
+@test "phase 6 is skipped when open items remain, naming the count" {
     create_committing_backend
-    seed_resume_state 5
+    seed_resume_state 6
     printf -- '- [x] **shipped**\n  Spec: specs/mock.md item 1\n' >> IMPLEMENTATION_PLAN.md
     echo "- [ ] **open**" >> IMPLEMENTATION_PLAN.md
     git add -A -- .; git commit -q -m seed
     run_auto --resume --skip-push --no-metrics
     [[ "$status" -eq 0 ]]
-    [[ "$output" == *"5 review    skipped — 1 open items remain"* ]]
+    [[ "$output" == *"6 review    skipped — 1 open items remain"* ]]
 }
 
-@test "phase 5 is skipped when the plan holds no shipped item" {
+@test "phase 6 is skipped when the plan holds no shipped item" {
     create_committing_backend
-    seed_resume_state 5
+    seed_resume_state 6
     git add -A -- .; git commit -q -m seed
     run_auto --resume --skip-push --no-metrics
     [[ "$status" -eq 0 ]]
-    [[ "$output" == *"5 review    skipped — no shipped items"* ]]
+    [[ "$output" == *"6 review    skipped — no shipped items"* ]]
 }
 
-@test "phase 5 is skipped without a cycle base" {
+@test "phase 6 is skipped without a cycle base" {
     # The child's fourth precondition refuses a run with no .ralph/cycle-base.
     # Without the matching guard auto would report a failed lifecycle for a
     # condition it exists to absorb.
     create_committing_backend
-    seed_resume_state 5
+    seed_resume_state 6
     printf -- '- [x] **shipped**\n  Spec: specs/mock.md item 1\n' >> IMPLEMENTATION_PLAN.md
     git add -A -- .; git commit -q -m seed
     run_auto --resume --skip-push --no-metrics
     [[ "$status" -eq 0 ]]
-    [[ "$output" == *"5 review    skipped — no cycle base"* ]]
+    [[ "$output" == *"6 review    skipped — no cycle base"* ]]
 }
 
-@test "phase 4 is skipped when the plan holds no open item" {
+@test "phase 5 is skipped when the plan holds no open item" {
     create_committing_backend
-    seed_resume_state 4
+    seed_resume_state 5
     printf -- '- [x] **shipped**\n  Spec: specs/mock.md item 1\n' >> IMPLEMENTATION_PLAN.md
     git add -A -- .; git commit -q -m seed
     run_auto --resume --skip-push --no-metrics
-    [[ "$output" == *"4 build     skipped — no open items"* ]]
+    [[ "$output" == *"5 build     skipped — no open items"* ]]
 }
 
-@test "phase 6 is skipped with 'no plan artifacts' when PROGRESS.md vanishes mid-run" {
-    # The 4/6/5 guards read the tree afresh each phase. A build that removes
-    # PROGRESS.md leaves phase 6's guard naming plan artifacts, not only the plan.
+@test "phase 7 is skipped with 'no plan artifacts' when PROGRESS.md vanishes mid-run" {
+    # The 5/7/6 guards read the tree afresh each phase. A build that removes
+    # PROGRESS.md leaves phase 7's guard naming plan artifacts, not only the plan.
     create_committing_backend
-    # Wrap the mock: after a build commit, drop PROGRESS.md so phase 6 guards out.
+    # Wrap the mock: after a build commit, drop PROGRESS.md so phase 7 guards out.
     sed -i.bak 's#git commit -q -m "mock build commit" >/dev/null 2>&1#&; rm -f PROGRESS.md#' "$TEST_DIR/bin/claude"
     rm -f "$TEST_DIR/bin/claude.bak"
     run_auto --skip-push --no-metrics
-    [[ "$output" == *"6 fix       skipped — no plan artifacts"* ]]
+    [[ "$output" == *"7 fix       skipped — no plan artifacts"* ]]
 }
 
-@test "phase 6 runs ralph fix, which reads the fix section" {
+@test "phase 7 runs ralph fix, which reads the fix section" {
     require_yq_or_skip
     create_committing_backend
     printf 'build:\n  effort: high\nfix:\n  effort: low\n' > ralph.yaml
     run_auto --skip-push --no-metrics
     [[ "$status" -eq 0 ]]
-    [[ "$output" == *"6 fix       ran"* ]]
+    [[ "$output" == *"7 fix       ran"* ]]
     [[ "$(card_row config "$output" build)" == "config: ./ralph.yaml (local) [build]" ]]
     [[ "$(card_row backend "$output" build)" == *"effort: high" ]]
     [[ "$(card_row config "$output" fix)" == "config: ./ralph.yaml (local) [fix]" ]]
@@ -277,9 +278,10 @@ assert_resume_refuses_detached_dirty_specs() {
     MOCK_EXIT=3 PATH="$TEST_DIR/bin:$PATH" DEVCONTAINER=true run "$RALPH" auto --skip-push --no-metrics -g "the goal"
     [[ "$status" -eq 1 ]]
     [[ "$output" == *"3 plan      failed — exit 3"* ]]
-    [[ "$output" == *"4 build     not reached"* ]]
-    [[ "$output" == *"5 review    not reached"* ]]
-    [[ "$output" == *"7 retro     not reached"* ]]
+    [[ "$output" == *"4 branch    not reached"* ]]
+    [[ "$output" == *"5 build     not reached"* ]]
+    [[ "$output" == *"6 review    not reached"* ]]
+    [[ "$output" == *"8 retro     not reached"* ]]
 }
 
 @test "a failing phase exits 1 with the child's exit 3 in the report" {
@@ -321,7 +323,7 @@ assert_resume_refuses_detached_dirty_specs() {
     [[ -f .ralph/auto-state ]]
     grep -q '^phase=3$' .ralph/auto-state
     grep -q '^child_exit=3$' .ralph/auto-state
-    grep -q '^phases=7$' .ralph/auto-state
+    grep -q '^phases=8$' .ralph/auto-state
 }
 
 @test "a completed lifecycle removes .ralph/auto-state" {
@@ -331,7 +333,7 @@ assert_resume_refuses_detached_dirty_specs() {
     [[ ! -f .ralph/auto-state ]]
 }
 
-@test "a completed lifecycle that skipped phase 6 also removes .ralph/auto-state" {
+@test "a completed lifecycle that skipped phase 7 also removes .ralph/auto-state" {
     create_committing_backend
     MOCK_REVIEW_NOOP=1 PATH="$TEST_DIR/bin:$PATH" DEVCONTAINER=true run "$RALPH" auto --skip-push --no-metrics -g "the goal"
     [[ "$status" -eq 0 ]]
@@ -379,21 +381,21 @@ assert_resume_refuses_detached_dirty_specs() {
     [[ "$output" == *"3 plan      ran"* ]]
 }
 
-@test "--resume at phase 7 skips the retro over a progress file without entries" {
+@test "--resume at phase 8 skips the retro over a progress file without entries" {
     create_committing_backend
-    seed_resume_state 7
+    seed_resume_state 8
     git add -A -- .; git commit -q -m seed
     run_auto --resume --skip-push --no-metrics
     [[ "$status" -eq 0 ]]
-    [[ "$output" == *"7 retro     skipped — no progress entries"* ]]
+    [[ "$output" == *"8 retro     skipped — no progress entries"* ]]
 }
 
-@test "--resume rejects a recorded phase above 7" {
+@test "--resume rejects a recorded phase above 8" {
     create_committing_backend
-    seed_resume_state 8
+    seed_resume_state 9
     run_auto --resume --skip-push --no-metrics
     [[ "$status" -eq 1 ]]
-    [[ "$output" == *"has no valid 'phase' (1-7) to resume."* ]]
+    [[ "$output" == *"has no valid 'phase' (1-8) to resume."* ]]
 }
 
 @test "--resume refuses a state file without the phase count" {
@@ -414,13 +416,13 @@ assert_resume_refuses_detached_dirty_specs() {
     seed_resume_state 0
     run_auto --resume --skip-push --no-metrics
     [[ "$status" -eq 1 ]]
-    [[ "$output" == *"has no valid 'phase' (1-7) to resume."* ]]
+    [[ "$output" == *"has no valid 'phase' (1-8) to resume."* ]]
 }
 
 @test "--resume refuses a state file with another phase count" {
     create_committing_backend
     seed_resume_state 3
-    sed -i.bak 's/^phases=.*/phases=6/' .ralph/auto-state && rm .ralph/auto-state.bak
+    sed -i.bak 's/^phases=.*/phases=7/' .ralph/auto-state && rm .ralph/auto-state.bak
     git add -A -- .; git commit -q -m seed
     run_auto --resume --skip-push --no-metrics
     [[ "$status" -eq 1 ]]
@@ -472,29 +474,156 @@ assert_resume_refuses_detached_dirty_specs() {
 }
 
 @test "--resume refuses build over a dirty specs/ on a detached HEAD" {
-    assert_resume_refuses_detached_dirty_specs 4 "build    "
+    assert_resume_refuses_detached_dirty_specs 5 "build    "
 }
 
 @test "--resume refuses fix over a dirty specs/ on a detached HEAD" {
-    assert_resume_refuses_detached_dirty_specs 6 "fix      "
+    assert_resume_refuses_detached_dirty_specs 7 "fix      "
 }
 
 @test "--resume skips build with no open item over a detached dirty specs/" {
-    seed_detached_dirty_resume 4 x
+    seed_detached_dirty_resume 5 x
     run_auto --resume --skip-push --no-metrics
     [[ "$status" -eq 0 ]]
-    [[ "$output" == *"4 build     skipped — no open items"* ]]
+    [[ "$output" == *"5 build     skipped — no open items"* ]]
 }
 
 @test "--resume prints the recorded phase, child exit and manual-repair notice" {
     create_committing_backend
-    seed_resume_state 5
+    seed_resume_state 6
     printf -- '- [x] **shipped**\n  Spec: specs/mock.md item 1\n' >> IMPLEMENTATION_PLAN.md
     git add -A -- .; git commit -q -m seed
     run_auto --resume --skip-push --no-metrics
-    [[ "$output" == *"Resumed from phase 5"* ]]
+    [[ "$output" == *"Resumed from phase 6"* ]]
     [[ "$output" == *"child exit 1"* ]]
     [[ "$output" == *"manual repair"* ]]
+}
+
+# --- Branch phase (specs/031-branch-phase.md §3) ----------------------------
+
+# Resume at phase 4 on main, with the plan that stdin appends.
+seed_branch_resume() {
+    git branch -M main
+    create_committing_backend
+    seed_resume_state 4
+    cat >> IMPLEMENTATION_PLAN.md
+    git add -A -- .; git commit -q -m seed
+}
+
+# Plan an open item in a nested repository source/a on main.
+seed_branch_resume_in_source_a() {
+    nested_repo source/a
+    git -C source/a branch -M main
+    seed_branch_resume <<'PLAN'
+- [ ] **open**
+  Files: `source/a/x.md`
+PLAN
+}
+
+@test "phase 4 cuts the model's branch ahead of the first build" {
+    git branch -M main
+    create_committing_backend
+    local start
+    start=$(git rev-parse main)
+    run_auto --skip-push --no-metrics
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"4 branch    ran — feat/mock-branch in 1 repos"* ]]
+    [[ "$(git branch --show-current)" == "feat/mock-branch" ]]
+    [[ "$(cat .ralph/feature-branch)" == "feat/mock-branch" ]]
+    [[ "$(git rev-parse main)" == "$start" ]]
+}
+
+@test "phase 4 passes -b, -m and -e to the branch call" {
+    require_yq_or_skip
+    printf 'branch:\n  backend: codex\n' > ralph.yaml
+    seed_branch_resume <<< "- [ ] **open**"
+    run_auto --resume --skip-push -b claude -m the-model -e medium
+    [[ "$output" == *"4 branch    ran — feat/mock-branch in 1 repos"* ]]
+    local -a runs=(.ralph/logs/*/)
+    [[ "$(jq -r '"\(.backend) \(.model) \(.effort)"' "${runs[0]}branch/metrics.jsonl")" \
+        == "claude the-model medium" ]]
+}
+
+@test "phase 4 is skipped as disabled under enabled: false" {
+    require_yq_or_skip
+    git branch -M main
+    create_committing_backend
+    printf 'branch:\n  enabled: false\n' > ralph.yaml
+    run_auto --skip-push --no-metrics
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"4 branch    skipped — disabled"* ]]
+    [[ "$(git branch --show-current)" == "main" ]]
+    [[ ! -f .ralph/feature-branch ]]
+
+    seed_resume_state 4
+    run_auto --resume --skip-push --no-metrics
+    [[ "$output" == *"4 branch    skipped — disabled"* ]]
+}
+
+@test "phase 4 is skipped when the plan holds no open item" {
+    seed_branch_resume <<< "- [x] **shipped**"
+    run_auto --resume --skip-push --no-metrics
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"4 branch    skipped — no open items"* ]]
+    [[ ! -f .ralph/feature-branch ]]
+}
+
+@test "branch metrics: false records no branch phase folder" {
+    require_yq_or_skip
+    printf 'branch:\n  metrics: false\n' > ralph.yaml
+    seed_branch_resume <<< "- [ ] **open**"
+    run_auto --resume --skip-push
+    [[ "$status" -eq 0 ]]
+    local -a runs=(.ralph/logs/*/)
+    [[ -d "${runs[0]}build" ]]
+    [[ ! -e "${runs[0]}branch" ]]
+}
+
+@test "--metrics records the branch phase over metrics: false" {
+    require_yq_or_skip
+    printf 'branch:\n  metrics: false\n' > ralph.yaml
+    seed_branch_resume <<< "- [ ] **open**"
+    run_auto --resume --skip-push --metrics
+    [[ "$status" -eq 0 ]]
+    local -a runs=(.ralph/logs/*/)
+    [[ -f "${runs[0]}branch/metrics.jsonl" ]]
+}
+
+@test "a mixed-branch refusal records phase 4 and exits 1" {
+    seed_branch_resume_in_source_a
+    git -C source/a checkout -q -b feat/other
+    run_auto --resume --skip-push
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"4 branch    refused — mixed branches"* ]]
+    [[ "$output" == *"5 build     not reached"* ]]
+    grep -qx 'phase=4' .ralph/auto-state
+    grep -qx 'phase_name=branch' .ralph/auto-state
+    grep -qx 'child_exit=1' .ralph/auto-state
+    local -a runs=(.ralph/logs/*/)
+    jq -e '.phases[3] | .state == "refused — mixed branches" and .exit == 1' "${runs[0]}auto.json"
+}
+
+@test "a stale base in phase 4 sends the resume back to plan" {
+    seed_branch_resume_in_source_a
+    add_origin source/a "$BATS_TEST_TMPDIR/a.git"
+    advance_origin "$BATS_TEST_TMPDIR/a.git"
+    run_auto --resume --skip-push --no-metrics
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"4 branch    refused — ./source/a not at origin/main"* ]]
+    grep -qx 'phase=3' .ralph/auto-state
+    grep -qx 'phase_name=plan' .ralph/auto-state
+    grep -qx 'child_exit=1' .ralph/auto-state
+}
+
+@test "a failed cut records phase 4 and exits 1" {
+    # A branch named feat leaves no room for refs/heads/feat/<slug>.
+    git branch feat
+    seed_branch_resume <<< "- [ ] **open**"
+    run_auto --resume --skip-push --no-metrics
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"4 branch    failed — exit 1"* ]]
+    [[ "$output" == *"5 build     not reached"* ]]
+    grep -qx 'phase=4' .ralph/auto-state
 }
 
 # --- Dry run ----------------------------------------------------------------
@@ -503,16 +632,16 @@ assert_resume_refuses_detached_dirty_specs() {
     DEVCONTAINER=true run "$RALPH" auto --dry-run -g "the goal"
     [[ "$status" -eq 0 ]]
     [[ "$output" == *"1 archive"* ]]
-    [[ "$output" == *"6 fix"* ]]
-    [[ "$output" == *"7 retro"* ]]
+    [[ "$output" == *"7 fix"* ]]
+    [[ "$output" == *"8 retro"* ]]
     [[ "$output" == *"the seven phases in order"* ]]
     [[ "$output" == *"guards are evaluated at run time"* ]]
 }
 
-@test "--dry-run shows phase 6 as ralph fix -y" {
+@test "--dry-run shows phase 7 as ralph fix -y" {
     DEVCONTAINER=true run "$RALPH" auto --dry-run -g "the goal"
     [[ "$status" -eq 0 ]]
-    [[ "$(grep -E '^ +6 fix' <<< "$output")" == "  6 fix       "*"/ralph fix "*"-y" ]]
+    [[ "$(grep -E '^ +7 fix' <<< "$output")" == "  7 fix       "*"/ralph fix "*"-y" ]]
 }
 
 @test "--dry-run invokes nothing: no artifacts, no metrics, succeeds uninitialised" {
@@ -530,18 +659,18 @@ assert_resume_refuses_detached_dirty_specs() {
     [[ "$status" -eq 0 ]]
     [[ "$output" == *"3 plan"*"-g the goal"*"-m the-model"*"-b claude"*"-y"* ]]
     [[ "$(grep -c -- '-g the goal' <<< "$output" || true)" -eq 1 ]]
-    [[ "$(grep -E '^ +4 build' <<< "$output")" == *"-m the-model"* ]]
-    [[ "$(grep -E '^ +4 build' <<< "$output")" != *"-g"* ]]
-    [[ "$(grep -E '^ +5 review' <<< "$output")" != *"-g"* ]]
+    [[ "$(grep -E '^ +5 build' <<< "$output")" == *"-m the-model"* ]]
+    [[ "$(grep -E '^ +5 build' <<< "$output")" != *"-g"* ]]
+    [[ "$(grep -E '^ +6 review' <<< "$output")" != *"-g"* ]]
 }
 
 @test "--dry-run -q shows -q on the plan, build and review rows only" {
     DEVCONTAINER=true run "$RALPH" auto --dry-run -q -g "the goal"
     [[ "$status" -eq 0 ]]
     [[ "$(grep -E '^ +3 plan' <<< "$output")" == *" -q "* ]]
-    [[ "$(grep -E '^ +4 build' <<< "$output")" == *" -q "* ]]
-    [[ "$(grep -E '^ +5 review' <<< "$output")" == *" -q "* ]]
-    [[ "$(grep -E '^ +6 fix' <<< "$output")" == *" -q "* ]]
+    [[ "$(grep -E '^ +5 build' <<< "$output")" == *" -q "* ]]
+    [[ "$(grep -E '^ +6 review' <<< "$output")" == *" -q "* ]]
+    [[ "$(grep -E '^ +7 fix' <<< "$output")" == *" -q "* ]]
     [[ "$(grep -E '^ +1 archive' <<< "$output")" != *"-q"* ]]
     [[ "$(grep -E '^ +2 init' <<< "$output")" != *"-q"* ]]
 }
@@ -550,7 +679,7 @@ assert_resume_refuses_detached_dirty_specs() {
     DEVCONTAINER=true run "$RALPH" auto --dry-run -e high --verbose --metrics --push -g "the goal"
     [[ "$status" -eq 0 ]]
     local row
-    for row in '3 plan' '4 build' '5 review' '6 fix' '7 retro'; do
+    for row in '3 plan' '5 build' '6 review' '7 fix' '8 retro'; do
         [[ "$(grep -E "^ +$row" <<< "$output")" == *" -e high --push --metrics --verbose -y"* ]]
     done
     [[ "$(grep -E '^ +1 archive' <<< "$output")" != *"-e"* ]]
@@ -611,14 +740,14 @@ assert_resume_refuses_detached_dirty_specs() {
     printf 'build:\n  effort: high\n' > ralph.yaml
     DEVCONTAINER=true run "$RALPH" auto --dry-run -g g
     [[ "$status" -eq 0 ]]
-    [[ "$output" == *"6 fix"* ]]
+    [[ "$output" == *"7 fix"* ]]
 }
 
 @test "auto -e high puts -e high on the plan, build, review and fix rows" {
     DEVCONTAINER=true run "$RALPH" auto --dry-run -e high -g g
     [[ "$status" -eq 0 ]]
     local row
-    for row in '3 plan' '4 build' '5 review' '6 fix'; do
+    for row in '3 plan' '5 build' '6 review' '7 fix'; do
         [[ "$(grep -E "^ +$row" <<< "$output")" == *" -e high -y"* ]]
     done
 }
@@ -664,7 +793,7 @@ assert_resume_refuses_detached_dirty_specs() {
     create_committing_backend
     run_auto -q --skip-push --no-metrics
     [[ "$status" -eq 0 ]]
-    [[ "$output" == *"6 fix       ran"* ]]
+    [[ "$output" == *"7 fix       ran"* ]]
     [[ "$output" != *"Backend command:"* ]]
 }
 
@@ -672,7 +801,7 @@ assert_resume_refuses_detached_dirty_specs() {
     create_committing_backend
     run_auto --skip-push --no-metrics
     [[ "$status" -eq 0 ]]
-    [[ "$output" == *"6 fix       ran"* ]]
+    [[ "$output" == *"7 fix       ran"* ]]
 }
 
 # --- Run directory (specs/023-run-logs-and-metrics.md §3) --------------------
@@ -685,7 +814,7 @@ assert_resume_refuses_detached_dirty_specs() {
     local -a runs=(.ralph/logs/*/)
     [[ "${#runs[@]}" -eq 1 ]]
     local phase
-    for phase in plan build review fix retro; do
+    for phase in plan branch build review fix retro; do
         [[ -f "${runs[0]}$phase/metrics.jsonl" ]]
     done
 }
@@ -701,7 +830,7 @@ assert_resume_refuses_detached_dirty_specs() {
     [[ "$status" -eq 0 ]]
     [[ "$output" == *"lifecycle metrics disabled"* ]]
     [[ "$output" != *"cannot write"* ]]
-    [[ "$output" == *"7 retro     ran"* ]]
+    [[ "$output" == *"8 retro     ran"* ]]
 }
 
 @test "a failed lifecycle records its run folder in .ralph/auto-state" {
@@ -769,11 +898,8 @@ assert_resume_refuses_detached_dirty_specs() {
 }
 
 @test "a resumed detached HEAD refusal keeps the recorded run" {
-    create_committing_backend
-    git checkout -q --detach
-    mkdir -p specs
-    echo "draft" > specs/x.md
-    run_auto --skip-push
+    seed_detached_dirty_resume 5 " "
+    run_auto --resume --skip-push
     [[ "$status" -eq 1 ]]
     local run_line
     run_line=$(grep '^run=' .ralph/auto-state)
@@ -865,7 +991,8 @@ MOCK
 
 # --- auto.json (specs/023-run-logs-and-metrics.md §3) ------------------------
 
-@test "a lifecycle writes auto.json listing the seven phases in order" {
+@test "a lifecycle writes auto.json listing the eight phases in order" {
+    git branch -M main
     create_committing_backend
     run_auto --skip-push
     [[ "$status" -eq 0 ]]
@@ -873,12 +1000,12 @@ MOCK
     local -a runs=(.ralph/logs/*/)
     local json="${runs[0]}auto.json"
     [[ "$(jq -r '.goal' "$json")" == "the goal" ]]
-    [[ "$(jq -r '.branch' "$json")" == "$(git branch --show-current)" ]]
+    [[ "$(jq -r '.branch' "$json")" == "main" ]]
     jq -e '.started | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$")' "$json"
     [[ "$(jq -r '[.phases[] | "\(.phase) \(.name)"] | join(",")' "$json")" \
-        == "1 archive,2 init,3 plan,4 build,5 review,6 fix,7 retro" ]]
+        == "1 archive,2 init,3 plan,4 branch,5 build,6 review,7 fix,8 retro" ]]
     [[ "$(jq -r '.phases[2].state' "$json")" == "ran" ]]
-    [[ "$(jq -r '[.phases[].state] | unique | join(",")' "$json")" == "ran" ]]
+    [[ "$(jq -r '[.phases[].state] | unique | join(",")' "$json")" == "ran,ran — feat/mock-branch in 1 repos" ]]
 }
 
 @test "auto.json holds the finished phases and the unreached ones while a phase runs" {
@@ -898,17 +1025,18 @@ MOCK
     [[ "$status" -eq 0 ]]
 
     [[ "$(jq -r '[.phases[].state] | join(",")' "$BATS_TEST_TMPDIR/during-plan.json")" \
-        == "ran,ran,not reached,not reached,not reached,not reached,not reached" ]]
+        == "ran,ran,not reached,not reached,not reached,not reached,not reached,not reached" ]]
 }
 
 @test "auto.json records the failed phase and the unreached ones after an abort" {
+    git branch -M main
     create_committing_backend
     MOCK_RETRO_EXIT=1 PATH="$TEST_DIR/bin:$PATH" DEVCONTAINER=true run "$RALPH" auto --skip-push -g "the goal"
     [[ "$status" -eq 1 ]]
 
     local -a runs=(.ralph/logs/*/)
     [[ "$(jq -r '[.phases[].state] | join(",")' "${runs[0]}auto.json")" \
-        == "ran,ran,ran,ran,ran,ran,failed — exit 1" ]]
+        == "ran,ran,ran,ran — feat/mock-branch in 1 repos,ran,ran,ran,failed — exit 1" ]]
 }
 
 @test "auto.json records the reason a phase was skipped" {
@@ -917,8 +1045,8 @@ MOCK
     [[ "$status" -eq 0 ]]
 
     local -a runs=(.ralph/logs/*/)
-    [[ "$(jq -r '.phases[5] | "\(.name): \(.state)"' "${runs[0]}auto.json")" == "fix: skipped — no open items" ]]
-    [[ "$(jq -r '.phases[6].state' "${runs[0]}auto.json")" == "ran" ]]
+    [[ "$(jq -r '.phases[6] | "\(.name): \(.state)"' "${runs[0]}auto.json")" == "fix: skipped — no open items" ]]
+    [[ "$(jq -r '.phases[7].state' "${runs[0]}auto.json")" == "ran" ]]
 }
 
 @test "auto.json records init as ran when its plan template is missing" {
@@ -953,7 +1081,8 @@ MOCK
     jq -e --arg stamp "$stamp" '.phases[2] | (.started | test($stamp)) and (.ended | test($stamp))' "$json"
     jq -e '.phases[2] | .started <= .ended' "$json"
     jq -e '.phases[3].started >= .phases[2].ended' "$json"
-    [[ "$(jq -r '.phases[5] | "\(.name) \(.state) \(.exit) \(.started) \(.ended)"' "$json")" \
+    jq -e --arg stamp "$stamp" '.phases[3] | .name == "branch" and .exit == 0 and (.ended | test($stamp))' "$json"
+    [[ "$(jq -r '.phases[6] | "\(.name) \(.state) \(.exit) \(.started) \(.ended)"' "$json")" \
         == "fix skipped — no open items null null null" ]]
 }
 
@@ -964,8 +1093,8 @@ MOCK
 
     local -a runs=(.ralph/logs/*/)
     local json="${runs[0]}auto.json"
-    jq -e '.phases[6] | .state == "failed — exit 1" and .exit == 1 and (.started | type == "string") and (.ended | type == "string")' "$json"
-    jq -e '[.phases[:6][].exit] | all(. == 0)' "$json"
+    jq -e '.phases[7] | .state == "failed — exit 1" and .exit == 1 and (.started | type == "string") and (.ended | type == "string")' "$json"
+    jq -e '[.phases[:7][].exit] | all(. == 0)' "$json"
 }
 
 @test "auto.json records an interrupted phase with exit 130" {
@@ -1011,8 +1140,8 @@ MOCK
     [[ "$status" -eq 0 ]]
 
     [[ "$(jq -r '.goal, .branch, .started' "$json")" == $'first goal\nfirst-branch\n2001-02-03T04:05:06Z' ]]
-    [[ "$(jq -c '.phases[:6]' "$json")" == "$(jq -c '.phases[:6]' "$BATS_TEST_TMPDIR/first.json")" ]]
-    jq -e '.phases[6] | .name == "retro" and .state == "ran" and .exit == 0' "$json"
+    [[ "$(jq -c '.phases[:7]' "$json")" == "$(jq -c '.phases[:7]' "$BATS_TEST_TMPDIR/first.json")" ]]
+    jq -e '.phases[7] | .name == "retro" and .state == "ran" and .exit == 0' "$json"
 }
 
 @test "--resume writes a fresh auto.json over a broken one" {
@@ -1028,9 +1157,9 @@ MOCK
     [[ "$status" -eq 0 ]]
 
     [[ "$(jq -r '.goal' "$json")" == "the goal" ]]
-    [[ "$(jq -r '[.phases[].phase] | join(",")' "$json")" == "1,2,3,4,5,6,7" ]]
-    [[ "$(jq -r '.phases[0].state' "$json")" == "skipped — resumed at phase 7" ]]
-    jq -e '.phases[6] | .state == "ran" and .exit == 0' "$json"
+    [[ "$(jq -r '[.phases[].phase] | join(",")' "$json")" == "1,2,3,4,5,6,7,8" ]]
+    [[ "$(jq -r '.phases[0].state' "$json")" == "skipped — resumed at phase 8" ]]
+    jq -e '.phases[7] | .state == "ran" and .exit == 0' "$json"
 }
 
 @test "auto warns once and runs every phase when it cannot write auto.json" {
@@ -1041,7 +1170,7 @@ MOCK
 
     run_auto --skip-push
     [[ "$status" -eq 0 ]]
-    [[ "$output" == *"7 retro     ran"* ]]
+    [[ "$output" == *"8 retro     ran"* ]]
     [[ "$(grep -c 'Warning: cannot write .*auto.json; lifecycle metrics disabled' <<<"$output")" -eq 1 ]]
 
     local -a runs=(.ralph/logs/*/)

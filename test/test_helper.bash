@@ -124,7 +124,7 @@ seed_open_item() {
 
 # Helper: append one real shipped item to the plan. Review hard-stops unless the
 # plan holds at least one `- [x]` item and no `- [ ]` item, so a review or
-# lifecycle test that wants phase 5/6 to run must seed a shipped item.
+# lifecycle test that wants phase 6/7 to run must seed a shipped item.
 seed_shipped_item() {
     echo "- [x] **Shipped task**" >> IMPLEMENTATION_PLAN.md
     echo "  Spec: specs/mock.md item 1" >> IMPLEMENTATION_PLAN.md
@@ -194,16 +194,19 @@ add_bare_origin() {
 #   build  append a dated PROGRESS.md entry, tick one open item and commit, moving HEAD
 #   review append one finding on the first pass only, unless MOCK_REVIEW_NOOP
 #   retro  change nothing, so the pass is idle
+#   branch reply with a branch name
 # Knobs (read at run time):
 #   MOCK_EXIT         exit code (default 0) — forces a phase to fail
-#   MOCK_REVIEW_NOOP  when set, review files nothing (phase 6 then skips)
+#   MOCK_REVIEW_NOOP  when set, review files nothing (phase 7 then skips)
 #   MOCK_RETRO_EXIT   exit code of the retro pass only, overriding MOCK_EXIT
+#   MOCK_BRANCH_NAME  the reply of the branch call (default feat/mock-branch)
 create_committing_backend() {
     mkdir -p "$TEST_DIR/bin"
     cat > "$TEST_DIR/bin/claude" <<'MOCK'
 #!/usr/bin/env bash
 prompt=$(cat)
 plan=IMPLEMENTATION_PLAN.md
+reply="done here"
 if echo "$prompt" | grep -qi 'plan prompt'; then
     grep -q 'mock-planned-item' "$plan" 2>/dev/null || \
         printf -- '- [ ] **mock-planned-item**\n  Spec: specs/mock.md item 1\n' >> "$plan"
@@ -230,9 +233,11 @@ elif echo "$prompt" | grep -qi 'review prompt'; then
     fi
 elif echo "$prompt" | grep -qi 'retro prompt'; then
     exit_code="${MOCK_RETRO_EXIT:-}"
+elif echo "$prompt" | grep -qi 'branch prompt'; then
+    reply="${MOCK_BRANCH_NAME:-feat/mock-branch}"
 fi
 echo '{"type":"assistant","message":{"content":[{"type":"text","text":"done here"}]}}'
-echo '{"type":"result","subtype":"success","duration_ms":1,"duration_api_ms":1,"num_turns":1,"result":"done here","session_id":"s1","total_cost_usd":0.0,"usage":{"input_tokens":1,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":1}}'
+echo '{"type":"result","subtype":"success","duration_ms":1,"duration_api_ms":1,"num_turns":1,"result":"'"$reply"'","session_id":"s1","total_cost_usd":0.0,"usage":{"input_tokens":1,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":1}}'
 exit "${exit_code:-${MOCK_EXIT:-0}}"
 MOCK
     chmod +x "$TEST_DIR/bin/claude"

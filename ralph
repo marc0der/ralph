@@ -16,7 +16,7 @@ ARTIFACTS=(IMPLEMENTATION_PLAN.md PROGRESS.md PROMPT_plan.md PROMPT_build.md PRO
 ARCHIVE_DIR=".ralph"
 
 # Absolute path of the running script, resolved once before any command can
-# chdir, so `auto` can invoke each phase as a child of itself (§4). Follows
+# chdir, so `auto` can invoke its phases as children of itself (§4). Follows
 # symlinks portably (macOS has no `readlink -f`); PATH lookup already hands the
 # resolved path to $0.
 RALPH_SELF="${BASH_SOURCE[0]}"
@@ -36,7 +36,7 @@ FEATURE_BRANCH_FILE="$ARCHIVE_DIR/feature-branch"
 # The cycle-spanning learnings file and its one-step undo (specs/021-retro-phase.md §3, §4).
 LEARNINGS_FILE="$ARCHIVE_DIR/learnings.md"
 LEARNINGS_PREV_FILE="$ARCHIVE_DIR/learnings.prev.md"
-RALPH_PHASES=(archive init plan build review fix retro)
+RALPH_PHASES=(archive init plan branch build review fix retro)
 LOOP_PHASES=(plan build review fix retro)
 RESUME_FLOOR=3
 
@@ -3757,11 +3757,11 @@ cmd_auto() {
         fi
     fi
 
-    # Phase loop (§3, §4). Each phase is a child of RALPH_SELF so a cmd_loop
-    # failure path (a non-zero backend, a jq failure, a rejected push) becomes
-    # an exit status auto decides on, instead of taking the lifecycle down, and
-    # so each phase's traps and globals stay its own. On a child failure auto
-    # records the state file and exits 1.
+    # Phase loop (§3, §4). Each phase but branch is a child of RALPH_SELF, so a
+    # cmd_loop failure path (a non-zero backend, a jq failure, a rejected push)
+    # becomes an exit status auto decides on, instead of taking the lifecycle
+    # down, and so each child's traps and globals stay its own. On a phase
+    # failure auto records the state file and exits 1.
     local phase_num=0 phase child_exit
     for phase in "${RALPH_PHASES[@]}"; do
         phase_num=$((phase_num + 1))
@@ -3786,6 +3786,17 @@ cmd_auto() {
                     echo "Re-run 'ralph auto -g <goal>' without --resume; phase 1 archives the old cycle." >&2
                     auto_report
                     exit 1
+                fi ;;
+            branch)
+                if [[ $(config_get branch enabled) == false ]]; then
+                    phase_state[phase_num]="skipped — disabled"; continue
+                elif ! have_open_items; then
+                    phase_state[phase_num]="skipped — no open items"; continue
+                fi
+                local branch_metrics_dir=""
+                if [[ -n $run_dir ]] &&
+                    [[ $no_metrics == false || $(config_get branch metrics) != false ]]; then
+                    branch_metrics_dir="$run_dir/branch"
                 fi ;;
             build|fix)
                 if [[ ! -f IMPLEMENTATION_PLAN.md || ! -f PROGRESS.md ]]; then
@@ -3823,18 +3834,26 @@ cmd_auto() {
         case $phase in
             archive|init) "$RALPH_SELF" "$phase" ;;
             plan)         "$RALPH_SELF" "$phase" -g "$goal" "${child_flags[@]}" -y ;;
+            branch)       run_branch_phase "$goal" "$branch_metrics_dir" "$backend" "$model" "$effort" ;;
             *)            "$RALPH_SELF" "$phase" "${child_flags[@]}" -y ;;
         esac || child_exit=$?
         phase_ended[phase_num]=$(utc_now)
+        local outcome="ran" resume_at=$phase_num
+        [[ $child_exit -eq 0 ]] || outcome="failed — exit $child_exit"
+        if [[ $phase == branch ]]; then
+            outcome=$BRANCH_STATE
+            # A stale base resumes at plan, so the plan reads the pulled code.
+            [[ $child_exit -ne 3 ]] || resume_at=$((phase_num - 1))
+            [[ $child_exit -eq 0 ]] || child_exit=1
+        fi
         phase_exit[phase_num]=$child_exit
+        phase_state[phase_num]=$outcome
         if [[ $child_exit -ne 0 ]]; then
-            phase_state[phase_num]="failed — exit $child_exit"
-            write_auto_state "$phase_num" "$phase" "$child_exit" "${run_dir:-$recorded_run}"
+            write_auto_state "$resume_at" "${RALPH_PHASES[resume_at - 1]}" "$child_exit" "${run_dir:-$recorded_run}"
             echo "Re-run: $RALPH_SELF auto --resume" >&2
             auto_report
             exit 1
         fi
-        phase_state[phase_num]="ran"
 
         # After init, assert what it was supposed to scaffold. cmd_init exits 0
         # even when a template is missing, leaving the artifact absent, so plan
