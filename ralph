@@ -37,7 +37,7 @@ FEATURE_BRANCH_FILE="$ARCHIVE_DIR/feature-branch"
 LEARNINGS_FILE="$ARCHIVE_DIR/learnings.md"
 LEARNINGS_PREV_FILE="$ARCHIVE_DIR/learnings.prev.md"
 RALPH_PHASES=(archive init plan branch build review fix retro)
-LOOP_PHASES=(plan build review fix retro)
+LOOP_PHASES=(plan branch build review fix retro)
 RESUME_FLOOR=3
 
 # Path of the per-run raw stream temp file, or empty when there is none.
@@ -2560,6 +2560,8 @@ print_run_rollup() {
     if [[ -f "$auto_json" ]]; then
         echo "Run: $run (auto)"
         echo "Goal: $(jq -r '.goal' "$auto_json")"
+        jq -r '"Branch: \(if (.branch // "") == "" then "HEAD" else .branch end)"
+            + (if .feature_branch then " → \(.feature_branch)" else "" end)' "$auto_json"
     else
         echo "Run: $run"
     fi

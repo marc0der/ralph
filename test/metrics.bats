@@ -644,6 +644,55 @@ EOF
     assert_no_trailing_space
 }
 
+@test "an auto run prints a branch row after plan and both branches in the header" {
+    mkdir -p .ralph/logs/r1/plan .ralph/logs/r1/branch .ralph/logs/r1/build
+    local tail='"effort":null,"wall_s":5,"cost_usd":0.5,"tokens":{"output":40},"plan_items_completed":0'
+    local git='"git":{"commits":0,"files_changed":0,"insertions":0,"deletions":0,"noop":false,"repos":[]}'
+    local phase
+    for phase in plan branch build; do
+        printf '%s\n' "{\"iteration\":1,\"model\":\"m-$phase\",$tail,$git}" > ".ralph/logs/r1/$phase/metrics.jsonl"
+    done
+    cat > .ralph/logs/r1/auto.json <<'EOF'
+{"goal":"ship it","branch":"main","feature_branch":"feat/x","phases":[
+ {"phase":3,"name":"plan","state":"ran","exit":0},
+ {"phase":4,"name":"branch","state":"ran — feat/x in 1 repos","exit":0},
+ {"phase":5,"name":"build","state":"ran","exit":0}]}
+EOF
+
+    run "$RALPH" metrics .ralph/logs/r1
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == "Run: .ralph/logs/r1 (auto)"$'\n'"Goal: ship it"$'\n'"Branch: main → feat/x"$'\n\n'"PHASE "* ]]
+    local squeezed expected
+    squeezed=$(tr -s ' \t' ' ' <<<"$output")
+    expected=$'\nplan m-plan/default 1 5s $0.5 40 0 0\nbranch m-branch/default 1 5s $0.5 40 0 0\nbuild m-build/default 1 5s $0.5 40 0 0\n\nTotals: 3 iterations · wall 15s'
+    [[ "$squeezed" == *"$expected"* ]]
+}
+
+@test "the rollup Branch line has no arrow while no feature branch is set" {
+    mkdir -p .ralph/logs/r1
+    cat > .ralph/logs/r1/auto.json <<'EOF'
+{"goal":"ship it","branch":"main","feature_branch":null,"phases":[
+ {"phase":4,"name":"branch","state":"skipped — disabled","exit":null}]}
+EOF
+
+    run "$RALPH" metrics .ralph/logs/r1
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *$'\nGoal: ship it\nBranch: main\n\n'* ]]
+    local squeezed
+    squeezed=$(tr -s ' \t' ' ' <<<"$output")
+    [[ "$squeezed" == *$'\nbranch skipped — disabled -\n'* ]]
+}
+
+@test "the rollup names a detached start HEAD in the Branch line" {
+    mkdir -p .ralph/logs/r1
+    printf '%s\n' '{"goal":"ship it","branch":"","feature_branch":null,"phases":[]}' > .ralph/logs/r1/auto.json
+
+    run "$RALPH" metrics .ralph/logs/r1
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *$'\nBranch: HEAD\n'* ]]
+    assert_no_trailing_space
+}
+
 @test "the rollup table never calls column" {
     mkdir -p .ralph/logs/r1/plan
     printf '%s\n' '{"iteration":1,"mode":"plan","model":"sonnet","effort":null,"wall_s":5,"cost_usd":0.5,"tokens":{"output":40},"plan_items_completed":1,"git":{"commits":1,"files_changed":1,"insertions":2,"deletions":0,"noop":false}}' \
