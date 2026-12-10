@@ -3986,6 +3986,10 @@ cmd_auto() {
                 branched=$(jq -cn --argjson kept "$auto_branched_repos" '($kept // []) + $ARGS.positional' \
                     --args ${BRANCH_CUT[@]+"${BRANCH_CUT[@]}"} 2>/dev/null) && auto_branched_repos=$branched
             fi
+            # A resume reads the name from the branch file, so only the kept source says fallback.
+            if [[ $auto_branch_source == fallback && $BRANCH_STATE == "ran — "* && $BRANCH_STATE != *" (fallback name)" ]]; then
+                outcome="$BRANCH_STATE (fallback name)"
+            fi
         fi
         phase_exit[phase_num]=$child_exit
         phase_state[phase_num]=$outcome

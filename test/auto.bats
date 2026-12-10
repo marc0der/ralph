@@ -528,6 +528,15 @@ seed_branch_resume_in_source_a() {
 PLAN
 }
 
+# Fail the cut in source/a after the workspace took the fallback name.
+fail_fallback_cut() {
+    seed_branch_resume_in_source_a
+    # A branch named feat leaves no room for refs/heads/feat/<slug>.
+    git -C source/a branch feat
+    MOCK_BRANCH_NAME="wip/mock-branch" run_auto --resume --skip-push
+    git -C source/a branch -q -D feat
+}
+
 @test "phase 4 cuts the model's branch ahead of the first build" {
     git branch -M main
     create_committing_backend
@@ -768,7 +777,7 @@ MOCK
     seed_branch_resume <<< "- [ ] **open**"
     MOCK_BRANCH_NAME="wip/mock-branch" run_auto --resume --skip-push
     [[ "$status" -eq 0 ]]
-    [[ "$output" == *"4 branch    ran — feat/the-goal in 1 repos (fallback name)"* ]]
+    [[ "$output" == *"4 branch    ran — feat/the-goal in 1 repos (fallback name)"$'\n'* ]]
     [[ "$(git branch --show-current)" == "feat/the-goal" ]]
     local -a runs=(.ralph/logs/*/)
     jq -e '.branch_source == "fallback"' "${runs[0]}auto.json"
@@ -1343,6 +1352,22 @@ MOCK
     jq -e '[.feature_branch, .branch_source, .branched_repos]
         == ["feat/mock-branch", "model", [".", "./source/a"]]' "$json"
     [[ "$(wc -l < "${runs[0]}branch/metrics.jsonl")" -eq 1 ]]
+    [[ "$output" != *"(fallback name)"* ]]
+}
+
+@test "a resume after a failed cut of a fallback name reports the suffix" {
+    fail_fallback_cut
+    run_auto --resume --skip-push
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"4 branch    ran — feat/the-goal in 1 repos (fallback name)"$'\n'* ]]
+}
+
+@test "a resume that cuts nothing adds no fallback suffix" {
+    fail_fallback_cut
+    git -C source/a checkout -q -b feat/the-goal
+    run_auto --resume --skip-push
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"4 branch    skipped — already on feat/the-goal"$'\n'* ]]
 }
 
 @test "a resume keeps the recorded feature_branch over an edited branch file" {
