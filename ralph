@@ -3435,15 +3435,10 @@ cmd_loop() {
                     echo "No commit on the workspace branch — skipping push."
                 else
                     local push_output
-                    if ! push_output=$(git push origin "$current_branch" 2>&1); then
-                        if echo "$push_output" | grep -q "has no upstream branch"; then
-                            echo "No upstream branch found. Setting upstream..."
-                            git push -u origin "$current_branch"
-                        else
-                            echo "Push failed:" >&2
-                            echo "$push_output" >&2
-                            exit 1
-                        fi
+                    if ! push_output=$(push_branch . "$current_branch"); then
+                        echo "Push failed:" >&2
+                        echo "$push_output" >&2
+                        exit 1
                     elif ! $quiet; then
                         echo "Push output:" >&2
                         echo "$push_output" >&2

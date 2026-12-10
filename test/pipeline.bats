@@ -1727,6 +1727,33 @@ MOCK
     [[ "$remote_head" == "$(git rev-parse HEAD)" ]]
 }
 
+@test "the first workspace push sets an upstream" {
+    "$RALPH" init
+    seed_open_item
+    create_committing_backend
+    add_bare_origin
+    run git rev-parse --abbrev-ref '@{u}'
+    [ "$status" -ne 0 ]
+
+    PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build -n 1
+    [ "$status" -eq 0 ]
+    [[ "$(git rev-parse --abbrev-ref '@{u}')" == "origin/push-branch" ]]
+}
+
+@test "a workspace push keeps the upstream a branch has" {
+    "$RALPH" init
+    seed_open_item
+    create_committing_backend
+    add_bare_origin
+    git push --quiet origin push-branch:base
+    git branch --quiet --set-upstream-to=origin/base
+
+    PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build -n 1
+    [ "$status" -eq 0 ]
+    [[ "$(git --git-dir="$TEST_DIR/remote.git" rev-parse push-branch)" == "$(git rev-parse HEAD)" ]]
+    [[ "$(git rev-parse --abbrev-ref '@{u}')" == "origin/base" ]]
+}
+
 @test "a pushing build prints Push output: by default and not under --quiet" {
     "$RALPH" init
     seed_open_item
