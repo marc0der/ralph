@@ -1658,6 +1658,14 @@ cycle_push_set() {
     done < <(repo_state) | LC_ALL=C sort -t$'\t' -k1,1nr -k2,2 | cut -f2-
 }
 
+# Push <branch> of <repo> to origin and print git's output; the first push sets the upstream.
+push_branch() {
+    local repo="$1" branch="$2"
+    local push_args=(origin "$branch")
+    git -C "$repo" rev-parse --abbrev-ref '@{u}' >/dev/null 2>&1 || push_args=(-u origin "$branch")
+    git -C "$repo" push "${push_args[@]}" 2>&1
+}
+
 # Push each repository in the cycle push set, deepest first; stop at the first rejection.
 push_cycle_repos() {
     local dry_run="$1" quiet="$2" repo branch push_output
@@ -1674,9 +1682,7 @@ push_cycle_repos() {
             echo "Detached HEAD in $repo — skipping push."
             continue
         fi
-        local push_args=(origin "$branch")
-        git -C "$repo" rev-parse --abbrev-ref '@{u}' >/dev/null 2>&1 || push_args=(-u origin "$branch")
-        if ! push_output=$(git -C "$repo" push "${push_args[@]}" 2>&1); then
+        if ! push_output=$(push_branch "$repo" "$branch"); then
             echo "Push failed in $repo:" >&2
             echo "$push_output" >&2
             return 1
