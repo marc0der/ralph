@@ -1185,7 +1185,7 @@ Pull or push main in ./source/a, then run 'ralph auto --resume'." ]
     touch source/a/goal.md
 
     # A goal in source/a, so that only the workspace's own exclusion applies.
-    cut_set "" source/a/goal.md
+    BRANCH_BASE_VERIFIED=true cut_set "" source/a/goal.md
 
     [ "$output" = $'code=0\nstate=\nname=\ncut=.\ncut=./source/a' ]
     [ -z "$stderr" ]
@@ -1197,10 +1197,32 @@ Pull or push main in ./source/a, then run 'ralph auto --resume'." ]
     advance_origin "$TEST_DIR/a.git"
     touch source/a/goal.md
 
-    cut_set "" source/a/goal.md
+    BRANCH_BASE_VERIFIED=true cut_set "" source/a/goal.md
 
     [ "$output" = $'code=0\nstate=\nname=\ncut=.\ncut=./source/a' ]
     [ -z "$stderr" ]
+}
+
+@test "branch_cut_set checks the workspace base after no check before plan" {
+    plan_in_source_a
+    add_origin . "$TEST_DIR/origin.git"
+    advance_origin "$TEST_DIR/origin.git"
+    touch source/a/goal.md
+
+    BRANCH_BASE_VERIFIED=false cut_set "" source/a/goal.md
+
+    [[ "$output" == $'code=3\nstate=refused — . not at origin/main\n'* ]]
+}
+
+@test "branch_cut_set checks the goal repository base after no check before plan" {
+    plan_in_source_a
+    add_origin source/a "$TEST_DIR/a.git"
+    advance_origin "$TEST_DIR/a.git"
+    touch source/a/goal.md
+
+    BRANCH_BASE_VERIFIED=false cut_set "" source/a/goal.md
+
+    [[ "$output" == $'code=3\nstate=refused — ./source/a not at origin/main\n'* ]]
 }
 
 # Run run_branch_phase in this shell as a caller does, then print what it sets.

@@ -646,6 +646,38 @@ PLAN
     grep -qx 'child_exit=1' .ralph/auto-state
 }
 
+@test "a phase 4 resume refuses a stale main with phase=3" {
+    seed_branch_resume <<< "- [ ] **open**"
+    add_origin . "$BATS_TEST_TMPDIR/workspace.git"
+    advance_origin "$BATS_TEST_TMPDIR/workspace.git"
+    # An inherited value must not count as a check.
+    BRANCH_BASE_VERIFIED=true run_auto --resume --skip-push --no-metrics
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"4 branch    refused — . not at origin/main"* ]]
+    [[ ! -f .ralph/feature-branch ]]
+    grep -qx 'phase=3' .ralph/auto-state
+    grep -qx 'phase_name=plan' .ralph/auto-state
+}
+
+@test "phase 4 does not check again a base that the check before plan passed" {
+    create_committing_backend
+    add_origin . "$BATS_TEST_TMPDIR/workspace.git"
+    # Someone else pushes to main while the planner runs.
+    mv "$TEST_DIR/bin/claude" "$TEST_DIR/bin/claude-reply"
+    cat > "$TEST_DIR/bin/claude" <<'MOCK'
+#!/usr/bin/env bash
+prompt=$(cat)
+if grep -qi 'plan prompt' <<< "$prompt"; then advance_origin "$MOVED_ORIGIN"; fi
+exec "$(dirname "$0")/claude-reply" <<< "$prompt"
+MOCK
+    chmod +x "$TEST_DIR/bin/claude"
+    export -f advance_origin
+    MOVED_ORIGIN="$BATS_TEST_TMPDIR/workspace.git" run_auto --skip-push --no-metrics
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"4 branch    ran — feat/mock-branch in 1 repos"* ]]
+    [[ "$(git ls-remote origin refs/heads/main | cut -f1)" != "$(git rev-parse main)" ]]
+}
+
 @test "a failed cut records phase 4 and exits 1" {
     # A branch named feat leaves no room for refs/heads/feat/<slug>.
     git branch feat
