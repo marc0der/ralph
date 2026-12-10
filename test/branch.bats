@@ -370,22 +370,6 @@ archive_feature_branch() {
     printf '%s\n' "$2" > ".ralph/$1/feature-branch"
 }
 
-# Give repository $1 a bare origin at $2 that holds its HEAD as main.
-add_origin() {
-    git -C "$1" branch -M main
-    git clone --quiet --bare "$1" "$2"
-    git -C "$1" remote add origin "$2"
-    git -C "$1" fetch --quiet origin
-}
-
-# Move main of the bare repository $1 ahead by one commit that no clone holds.
-advance_origin() {
-    local commit
-    commit=$(git -C "$1" -c user.name=Origin -c user.email=origin@test.com \
-        commit-tree -p main -m ahead 'main^{tree}')
-    git -C "$1" update-ref refs/heads/main "$commit"
-}
-
 @test "previous_cycle_branch prints the first line of the newest feature-branch file" {
     archive_feature_branch 20260101-000000 feat/old
     archive_feature_branch 20260301-000000 $'feat/new\nfeat/second-line'

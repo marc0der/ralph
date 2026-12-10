@@ -161,6 +161,22 @@ nested_repo() {
     echo "${path%%/*}/" >> .gitignore
 }
 
+# Helper: give repository $1 a bare origin at $2 that holds its HEAD as main.
+add_origin() {
+    git -C "$1" branch -M main
+    git clone --quiet --bare "$1" "$2"
+    git -C "$1" remote add origin "$2"
+    git -C "$1" fetch --quiet origin
+}
+
+# Helper: move main of the bare repository $1 ahead by one commit that no clone holds.
+advance_origin() {
+    local commit
+    commit=$(git -C "$1" -c user.name=Origin -c user.email=origin@test.com \
+        commit-tree -p main -m ahead 'main^{tree}')
+    git -C "$1" update-ref refs/heads/main "$commit"
+}
+
 # Helper: add a bare repository as origin and leave HEAD on a fresh branch.
 add_bare_origin() {
     git init --bare --quiet "$TEST_DIR/remote.git"
