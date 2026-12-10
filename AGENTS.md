@@ -17,7 +17,7 @@ config.
 |------|-------|
 | `ralph` | The whole CLI |
 | `install.sh` | Copies the script, prompts, templates and container config into place |
-| `prompts/` | The prompt for each pass: `plan.md`, `build.md`, `review.md`, `retro.md` |
+| `prompts/` | The prompt for each model call: `plan.md`, `branch.md`, `build.md`, `review.md`, `retro.md` |
 | `templates/` | `IMPLEMENTATION_PLAN.md`, `PROGRESS.md` and `config.yaml` templates |
 | `container/` | The devcontainer `Dockerfile` and `devcontainer.json` |
 | `test/` | The BATS suite; shared helpers and mock backends in `test/test_helper.bash` |
