@@ -3812,7 +3812,8 @@ cmd_auto() {
         # require_attached_dirty_spec_repos and require_review_preconditions, so
         # auto never starts a child that exits 1 on a gate. A guarded-out phase
         # is skipped, not an abort. Plan mirrors require_fresh_cycle as a
-        # refusal instead: only --resume can reach it over a stale base.
+        # refusal instead: only --resume can reach it over a stale base. Plan
+        # also refuses what the branch phase could not cut from.
         case $phase in
             plan)
                 if have_stale_cycle_base; then
@@ -3820,6 +3821,27 @@ cmd_auto() {
                     echo "Re-run 'ralph auto -g <goal>' without --resume; phase 1 archives the old cycle." >&2
                     auto_report
                     exit 1
+                fi
+                if $branch_enabled; then
+                    local blocked_repo goal_owner stale default refusal=""
+                    local -a base_repos=(.)
+                    goal_owner=$(goal_repo "$goal")
+                    [[ $goal_owner == . ]] || base_repos+=("$goal_owner")
+                    if blocked_repo=$(have_repo_on_previous_branch); then
+                        refusal="refused — $blocked_repo on the previous cycle's branch"
+                        print_previous_branch_error "$blocked_repo"
+                    elif stale=$(have_stale_base_repo "${base_repos[@]}"); then
+                        blocked_repo=${stale% *}
+                        default=${stale##* }
+                        refusal="refused — $blocked_repo not at origin/$default"
+                        print_stale_base_error "$blocked_repo" "$default"
+                    fi
+                    if [[ -n $refusal ]]; then
+                        phase_state[phase_num]=$refusal
+                        write_auto_state "$phase_num" "$phase" 1 "${run_dir:-$recorded_run}"
+                        auto_report
+                        exit 1
+                    fi
                 fi ;;
             branch)
                 if ! $branch_enabled; then

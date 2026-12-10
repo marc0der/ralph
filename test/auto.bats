@@ -657,6 +657,83 @@ PLAN
     grep -qx 'phase=4' .ralph/auto-state
 }
 
+# --- Checks before plan (specs/031-branch-phase.md §3) ----------------------
+
+# Put the workspace on main, one commit behind a bare origin.
+stale_workspace() {
+    add_origin . "$BATS_TEST_TMPDIR/workspace.git"
+    advance_origin "$BATS_TEST_TMPDIR/workspace.git"
+}
+
+# Archive an earlier cycle that worked on feat/previous.
+archive_previous_cycle() {
+    mkdir -p .ralph/20260101-000000
+    echo "feat/previous" > .ralph/20260101-000000/feature-branch
+}
+
+@test "a workspace behind origin/main refuses before plan with phase=3" {
+    stale_workspace
+    run_auto --skip-push
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"Error: . is not at origin/main; the branch phase cuts the feature branch from there."* ]]
+    [[ "$output" == *"Pull or push main in ., then run 'ralph auto --resume'."* ]]
+    [[ "$output" == *"3 plan      refused — . not at origin/main"* ]]
+    [[ "$output" == *"4 branch    not reached"* ]]
+    [[ "$output" != *"TEST BUG"* ]]
+    grep -qx 'phase=3' .ralph/auto-state
+    grep -qx 'phase_name=plan' .ralph/auto-state
+    grep -qx 'child_exit=1' .ralph/auto-state
+    local -a runs=(.ralph/logs/*/)
+    jq -e '.phases[2].state == "refused — . not at origin/main"' "${runs[0]}auto.json"
+}
+
+@test "a workspace on a feature branch plans while origin/main is ahead" {
+    create_committing_backend
+    stale_workspace
+    git checkout -q -b feat/mine
+    run_auto --skip-push --no-metrics
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"3 plan      ran"* ]]
+}
+
+@test "--no-branch plans over a stale base and the previous cycle's branch" {
+    create_committing_backend
+    stale_workspace
+    nested_repo source/a
+    git -C source/a checkout -q -b feat/previous
+    archive_previous_cycle
+    run_auto --no-branch --skip-push --no-metrics
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"3 plan      ran"* ]]
+}
+
+@test "a goal repository behind origin/main refuses before plan" {
+    nested_repo source/a
+    add_origin source/a "$BATS_TEST_TMPDIR/a.git"
+    advance_origin "$BATS_TEST_TMPDIR/a.git"
+    echo "goal" > source/a/goal.md
+    PATH="$TEST_DIR/bin:$PATH" DEVCONTAINER=true run "$RALPH" auto -g source/a/goal.md --skip-push --no-metrics
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"3 plan      refused — ./source/a not at origin/main"* ]]
+    [[ "$output" != *"TEST BUG"* ]]
+}
+
+@test "a nested repository on the previous cycle's branch refuses before a model call" {
+    git branch -M main
+    nested_repo source/a
+    git -C source/a branch -M main
+    git -C source/a checkout -q -b feat/previous
+    archive_previous_cycle
+    run_auto --skip-push --no-metrics
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"Error: ./source/a is still on feat/previous, the previous cycle's branch."* ]]
+    [[ "$output" == *"Check out main in ./source/a, then run 'ralph auto --resume'."* ]]
+    [[ "$output" == *"3 plan      refused — ./source/a on the previous cycle's branch"* ]]
+    [[ "$output" != *"TEST BUG"* ]]
+    grep -qx 'phase=3' .ralph/auto-state
+    grep -qx 'child_exit=1' .ralph/auto-state
+}
+
 # --- Dry run ----------------------------------------------------------------
 
 @test "--dry-run names all eight phases and states guards run at run time" {
