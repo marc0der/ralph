@@ -3758,7 +3758,13 @@ cmd_auto() {
     # 130 under its own trap and auto records the phase in flight, prints the
     # report and exits 130. A signal to auto alone defers until the child
     # returns (§5 known hazard, §13 fix).
-    trap 'phase_state[phase_num]="interrupted"; phase_exit[phase_num]=130
+    # Before the first phase, a write of auto.json would replace the earlier entries.
+    local phase_num=0 phase
+    trap 'if [[ $phase_num -eq 0 ]]; then
+            run_dir=""
+            auto_report; exit 130
+        fi
+        phase_state[phase_num]="interrupted"; phase_exit[phase_num]=130
         write_auto_state "$phase_num" "$phase" 130 "${run_dir:-$recorded_run}" "${BRANCH_SOURCE:-$auto_name_source}"
         if [[ $phase == branch ]]; then
             BRANCH_CUT=()
@@ -3905,7 +3911,7 @@ cmd_auto() {
     # becomes an exit status auto decides on, instead of taking the lifecycle
     # down, and so each child's traps and globals stay its own. On a phase
     # failure auto records the state file and exits 1.
-    local phase_num=0 phase child_exit
+    local child_exit
     BRANCH_SOURCE=""
     BRANCH_NAME=""
     BRANCH_CUT=()

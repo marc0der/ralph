@@ -1565,6 +1565,38 @@ MOCK
     jq -e '[.feature_branch, .branched_repos] == [null, null]' "${runs[0]}auto.json"
 }
 
+@test "an interrupt before the first phase exits 130 and keeps the state file" {
+    command -v setsid >/dev/null || skip "setsid is not on PATH"
+    seed_resume_state 4
+    cp .ralph/auto-state "$BATS_TEST_TMPDIR/auto-state"
+    mkdir -p "$TEST_DIR/bin"
+    printf '#!/usr/bin/env bash\nkill -TERM 0\n' > "$TEST_DIR/bin/date"
+    chmod +x "$TEST_DIR/bin/date"
+    resume_in_own_group
+    [[ "$status" -eq 130 ]]
+    [[ "$output" == *"Lifecycle summary"* ]]
+    [[ "$output" != *"phase_num: unbound variable"* ]]
+    cmp .ralph/auto-state "$BATS_TEST_TMPDIR/auto-state"
+}
+
+@test "an interrupt before the first phase leaves the earlier auto.json unchanged" {
+    command -v setsid >/dev/null || skip "setsid is not on PATH"
+    seed_resume_state 4
+    mkdir -p .ralph/logs/earlier "$TEST_DIR/bin"
+    echo "run=.ralph/logs/earlier" >> .ralph/auto-state
+    echo '{"goal": "the goal", "phases": []}' > .ralph/logs/earlier/auto.json
+    cp .ralph/logs/earlier/auto.json "$BATS_TEST_TMPDIR/auto.json"
+    cat > "$TEST_DIR/bin/jq" <<STUB
+#!/usr/bin/env bash
+[[ "\$*" != *earlier/auto.json ]] || kill -TERM 0
+exec "$(command -v jq)" "\$@"
+STUB
+    chmod +x "$TEST_DIR/bin/jq"
+    resume_in_own_group
+    [[ "$status" -eq 130 ]]
+    cmp .ralph/logs/earlier/auto.json "$BATS_TEST_TMPDIR/auto.json"
+}
+
 @test "a resume keeps the recorded feature_branch over an edited branch file" {
     git branch feat
     seed_branch_resume <<< "- [ ] **open**"
