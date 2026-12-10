@@ -1424,6 +1424,34 @@ free_branch_name() {
     echo "$candidate"
 }
 
+branch_prompt() {
+    local goal="$1" prompt_file prompt goal_text file items
+    prompt_file=$(resolve_prompt branch) || return 1
+    prompt=$(<"$prompt_file") || return 1
+
+    if [[ -f "$goal" ]]; then
+        goal_text=$(<"$goal") || return 1
+    elif [[ -d "$goal" ]]; then
+        goal_text=$(
+            for file in "$goal"/*.md; do
+                if [[ -f "$file" ]]; then
+                    echo "${file##*/}"
+                fi
+            done | LC_ALL=C sort
+        )
+    else
+        goal_text=$goal
+    fi
+    items=$(plan_items_body |
+        sed -n 's/^- \[ \] *//p' |
+        sed 's/^\*\*//; s/\*\*[[:space:]]*$//')
+
+    # The goal goes in last, so a '{{OPEN_ITEMS}}' in a spec stays as written.
+    prompt="${prompt//\{\{OPEN_ITEMS\}\}/"$items"}"
+    prompt="${prompt//\{\{GOAL_TEXT\}\}/"$goal_text"}"
+    printf '%s\n' "$prompt"
+}
+
 # Record the cycle base once; a later build in the same cycle keeps the first base.
 write_cycle_base() {
     [[ -f "$CYCLE_BASE_FILE" ]] && return 0

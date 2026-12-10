@@ -781,3 +781,107 @@ two_repos_on_main() {
     [ "$output" = "feat/x" ]
     [[ "$stderr" == *"absent.git"* ]]
 }
+
+# A prompt that holds only the two placeholders, so a test can compare it whole.
+write_branch_prompt() {
+    printf 'goal:\n{{GOAL_TEXT}}\nitems:\n{{OPEN_ITEMS}}\n' > "${1:-$RALPH_CONFIG_DIR/prompts/branch.md}"
+}
+
+@test "branch_prompt puts a file goal's text and the open item titles in the prompt" {
+    write_branch_prompt
+    mkdir specs
+    printf '# Checkout flow\nTake a card.\n' > specs/checkout.md
+    cat > IMPLEMENTATION_PLAN.md <<'PLAN'
+# Implementation Plan
+
+## Entry Format
+
+- [ ] **Short imperative title**
+
+## Items
+
+- [x] **Shipped thing**
+- [ ] **Match src/**/*.sh files**
+  Files: `ralph`
+- [~] **Blocked thing**
+- [ ] Wire it up
+PLAN
+
+    run ralph_fn branch_prompt specs/checkout.md
+
+    [ "$status" -eq 0 ]
+    [ "$output" = $'goal:\n# Checkout flow\nTake a card.\nitems:\nMatch src/**/*.sh files\nWire it up' ]
+}
+
+@test "branch_prompt lists the spec names of a directory goal in C order" {
+    write_branch_prompt
+    mkdir -p feature/nested feature/folder.md
+    echo "text of a" > feature/a.md
+    echo "text of B" > feature/B.md
+    echo "notes" > feature/notes.txt
+    echo "deep" > feature/nested/deep.md
+    echo '- [ ] **Task**' | write_plan
+
+    run ralph_fn branch_prompt feature
+
+    [ "$status" -eq 0 ]
+    [ "$output" = $'goal:\nB.md\na.md\nitems:\nTask' ]
+}
+
+@test "branch_prompt keeps a sentence goal and each '&' as written" {
+    write_branch_prompt
+    echo '- [ ] **Read & write**' | write_plan
+
+    run ralph_fn branch_prompt "save & load"
+
+    [ "$status" -eq 0 ]
+    [ "$output" = $'goal:\nsave & load\nitems:\nRead & write' ]
+}
+
+@test "branch_prompt leaves a placeholder in the goal text unexpanded" {
+    write_branch_prompt
+    echo '- [ ] **Task**' | write_plan
+
+    run ralph_fn branch_prompt 'fill {{OPEN_ITEMS}} in'
+
+    [ "$output" = $'goal:\nfill {{OPEN_ITEMS}} in\nitems:\nTask' ]
+}
+
+@test "branch_prompt prefers PROMPT_branch.md to the installed prompt" {
+    write_branch_prompt PROMPT_branch.md
+    echo '- [ ] **Task**' | write_plan
+
+    run ralph_fn branch_prompt "a goal"
+
+    [ "$output" = $'goal:\na goal\nitems:\nTask' ]
+}
+
+@test "branch_prompt fails without a branch prompt" {
+    rm "$RALPH_CONFIG_DIR/prompts/branch.md"
+    echo '- [ ] **Task**' | write_plan
+
+    # The '||' turns errexit off inside the function, as a caller's does.
+    run --separate-stderr ralph_fn eval 'branch_prompt "a goal" || echo failed'
+
+    [ "$output" = "failed" ]
+    [[ "$stderr" == *"no prompt found for mode 'branch'"* ]]
+    [[ "$stderr" != *"No such file"* ]]
+}
+
+@test "branch_prompt fails on a goal or a prompt it cannot read" {
+    write_branch_prompt
+    echo "the goal" > goal.md
+    chmod 000 goal.md
+    [[ ! -r goal.md ]] || skip "this user reads a mode 000 file"
+    echo '- [ ] **Task**' | write_plan
+
+    run --separate-stderr ralph_fn eval 'branch_prompt goal.md || echo failed'
+
+    [ "$output" = "failed" ]
+
+    chmod 000 "$RALPH_CONFIG_DIR/prompts/branch.md"
+
+    run --separate-stderr ralph_fn eval 'branch_prompt "a goal" || echo failed'
+
+    [ "$output" = "failed" ]
+}
