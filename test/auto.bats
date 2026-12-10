@@ -1408,11 +1408,29 @@ MOCK
     grep -qx "branch_source=fallback" .ralph/auto-state
 }
 
-@test "a resume prefers the auto.json branch_source over .ralph/auto-state" {
+@test "a resume takes the suffix from .ralph/auto-state and keeps the auto.json branch_source" {
     fail_fallback_cut
     sed -i.bak 's/^branch_source=.*/branch_source=model/' .ralph/auto-state && rm .ralph/auto-state.bak
     run_auto --resume --skip-push
+    [[ "$output" == *"4 branch    ran — feat/the-goal in 1 repos"$'\n'* ]]
+    local -a runs=(.ralph/logs/*/)
+    jq -e '.branch_source == "fallback"' "${runs[0]}auto.json"
+}
+
+@test "a resume without a branch_source line takes the one in auto.json" {
+    fail_fallback_cut
+    sed -i.bak '/^branch_source=/d' .ralph/auto-state && rm .ralph/auto-state.bak
+    run_auto --resume --skip-push
     [[ "$output" == *"4 branch    ran — feat/the-goal in 1 repos (fallback name)"$'\n'* ]]
+}
+
+@test "a resume into a new run directory records the branch_source of .ralph/auto-state" {
+    fail_fallback_cut
+    rm -r .ralph/logs
+    run_auto --resume --skip-push
+    [[ "$status" -eq 0 ]]
+    local -a runs=(.ralph/logs/*/)
+    jq -e '.branch_source == "fallback"' "${runs[0]}auto.json"
 }
 
 @test "a refusal before plan keeps branch_source in .ralph/auto-state" {
@@ -1449,6 +1467,23 @@ MOCK
     run_auto --resume --skip-push
     [[ "$status" -eq 0 ]]
     [[ "$output" == *"4 branch    ran — feat/mock-branch in 2 repos"$'\n'* ]]
+}
+
+@test "a resume after a second failed cut reports the source of the new name" {
+    fail_fallback_cut
+    git checkout -q main
+    git branch -q -D feat/the-goal
+    rm .ralph/feature-branch
+    git -C source/a branch feat
+    run_auto --resume --skip-push
+    [[ "$status" -eq 1 ]]
+
+    git -C source/a branch -q -D feat
+    run_auto --resume --skip-push
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"4 branch    ran — feat/mock-branch in 1 repos"$'\n'* ]]
+    local -a runs=(.ralph/logs/*/)
+    jq -e '[.feature_branch, .branch_source] == ["feat/the-goal", "fallback"]' "${runs[0]}auto.json"
 }
 
 @test "a resume keeps the recorded feature_branch over an edited branch file" {
