@@ -1411,6 +1411,44 @@ mixed_branch_listing() {
     done
 }
 
+# Decide what the branch phase has left to cut. It returns through globals, so
+# call it outside a command substitution. $1 is the goal; $2 is the cycle branch,
+# or empty before there is one.
+branch_cut_set() {
+    local cycle="$2" repo previous listing
+    local -a members
+    BRANCH_TO_CUT=()
+    BRANCH_STATE=""
+    BRANCH_NAME="$cycle"
+    mapfile -t members < <(branch_repo_set)
+
+    if repo=$(have_repo_on_previous_branch "${members[@]}"); then
+        previous=$(previous_cycle_branch)
+        echo "Error: $repo is still on $previous, the previous cycle's branch." >&2
+        echo "Check out $(default_branch "$repo" || echo 'another branch') in $repo, then run 'ralph auto --resume'." >&2
+        BRANCH_STATE="refused — $repo on the previous cycle's branch"
+        return 4
+    fi
+    if listing=$(mixed_branch_listing "$cycle" "${members[@]}"); then
+        echo "Error: the repositories this cycle touches are on different branches:" >&2
+        echo "$listing" >&2
+        echo "Put them all on one feature branch, or all on their default branch, then run 'ralph auto --resume'." >&2
+        BRANCH_STATE="refused — mixed branches"
+        return 4
+    fi
+
+    for repo in "${members[@]}"; do
+        [[ "$(repo_branch "$repo")" == "$cycle" ]] || BRANCH_TO_CUT+=("$repo")
+    done
+    if [[ -z "$cycle" ]] && BRANCH_NAME=$(shared_feature_branch "${members[@]}"); then
+        BRANCH_TO_CUT=()
+    fi
+    if (( ${#BRANCH_TO_CUT[@]} == 0 )); then
+        # shellcheck disable=SC2034  # returned to the caller
+        BRANCH_STATE="skipped — already on $BRANCH_NAME"
+    fi
+}
+
 # Succeed when a given repository holds branch $1, locally or on origin.
 have_branch_name() {
     local name="$1" repo

@@ -1052,3 +1052,121 @@ MOCK
     [[ "$stderr" == *"Warning: metrics capture failed for the branch call"* ]]
     [ -z "$(ls -A tmp)" ]
 }
+
+# Run branch_cut_set in this shell as a caller does, then print what it sets.
+# $1 is the goal; $2 is the cycle branch.
+cut_set() {
+    local call
+    printf -v call 'branch_cut_set %q %q' "a goal" "${1:-}"
+    run --separate-stderr ralph_fn eval "code=0; $call || code=\$?
+        printf 'code=%s\nstate=%s\nname=%s\n' \"\$code\" \"\$BRANCH_STATE\" \"\$BRANCH_NAME\"
+        printf 'cut=%s\n' \"\${BRANCH_TO_CUT[@]}\""
+}
+
+# Plan an open item in source/a, so that the set is the workspace and source/a.
+plan_in_source_a() {
+    two_repos_on_main
+    write_plan <<'PLAN'
+- [ ] **Task**
+  Files: `source/a/x.md`
+PLAN
+}
+
+@test "branch_cut_set cuts every repository on its default branch or detached" {
+    plan_in_source_a
+    git -C source/a checkout --quiet --detach
+
+    cut_set
+
+    [ "$output" = $'code=0\nstate=\nname=\ncut=.\ncut=./source/a' ]
+    [ -z "$stderr" ]
+}
+
+@test "branch_cut_set cuts only the repositories off the cycle branch" {
+    plan_in_source_a
+    git checkout --quiet -b feat/x
+
+    cut_set feat/x
+
+    [ "$output" = $'code=0\nstate=\nname=feat/x\ncut=./source/a' ]
+}
+
+@test "branch_cut_set skips a set that shares one feature branch" {
+    plan_in_source_a
+    git checkout --quiet -b feat/y
+    git -C source/a checkout --quiet -b feat/y
+
+    cut_set
+
+    [ "$output" = $'code=0\nstate=skipped — already on feat/y\nname=feat/y\ncut=' ]
+}
+
+@test "branch_cut_set skips a set that is on the cycle branch" {
+    plan_in_source_a
+    # A repository without commits is on no feature branch, yet a cut one counts as done.
+    rm -rf source/a/.git
+    git init --quiet source/a
+    git -C source/a symbolic-ref HEAD refs/heads/feat/x
+    git checkout --quiet -b feat/x
+
+    cut_set feat/x
+
+    [ "$output" = $'code=0\nstate=skipped — already on feat/x\nname=feat/x\ncut=' ]
+}
+
+@test "branch_cut_set refuses a mixed set and lists each repository" {
+    plan_in_source_a
+    git -C source/a checkout --quiet -b feat/x
+
+    cut_set
+
+    [ "$output" = $'code=4\nstate=refused — mixed branches\nname=\ncut=' ]
+    [ "$stderr" = "Error: the repositories this cycle touches are on different branches:
+  . main
+  source/a feat/x
+Put them all on one feature branch, or all on their default branch, then run 'ralph auto --resume'." ]
+}
+
+@test "branch_cut_set refuses a feature branch that is not the cycle's" {
+    plan_in_source_a
+    git checkout --quiet -b feat/y
+    git -C source/a checkout --quiet -b feat/y
+
+    cut_set feat/x
+
+    [[ "$output" == "code=4"* ]]
+    [[ "$stderr" == *"  source/a feat/y"* ]]
+}
+
+@test "branch_cut_set refuses a repository on the previous cycle's branch" {
+    plan_in_source_a
+    git -C source/a checkout --quiet -b feat/old
+    archive_feature_branch 20260101-000000 feat/old
+
+    cut_set
+
+    [ "$output" = $'code=4\nstate=refused — ./source/a on the previous cycle\'s branch\nname=\ncut=' ]
+    [ "$stderr" = "Error: ./source/a is still on feat/old, the previous cycle's branch.
+Check out main in ./source/a, then run 'ralph auto --resume'." ]
+}
+
+@test "branch_cut_set asks for another branch where there is no default branch" {
+    git branch -M trunk
+    write_plan < /dev/null
+    archive_feature_branch 20260101-000000 trunk
+
+    cut_set
+
+    [[ "$stderr" == *"Check out another branch in ., then run"* ]]
+}
+
+@test "branch_cut_set ignores the previous branch outside the set" {
+    plan_in_source_a
+    init_repo source/b
+    git -C source/b checkout --quiet -b feat/old
+    archive_feature_branch 20260101-000000 feat/old
+
+    cut_set
+
+    [ "$output" = $'code=0\nstate=\nname=\ncut=.\ncut=./source/a' ]
+}
