@@ -538,6 +538,19 @@ fail_fallback_cut() {
     git -C source/a branch -q -D feat
 }
 
+# Resume in a process group of its own, so a stub's 'kill -TERM 0' stops auto and
+# not the suite.
+resume_in_own_group() {
+    PATH="$TEST_DIR/bin:$PATH" DEVCONTAINER=true \
+        run setsid -w "$RALPH" auto --resume --skip-push -g "the goal" "$@"
+}
+
+# Stop auto at the first checkout in the workspace.
+interrupt_at_checkout() {
+    printf '#!/usr/bin/env bash\nkill -TERM 0\n' > .git/hooks/post-checkout
+    chmod +x .git/hooks/post-checkout
+}
+
 @test "phase 4 cuts the model's branch ahead of the first build" {
     git branch -M main
     create_committing_backend
@@ -1490,12 +1503,8 @@ MOCK
 @test "a resume after an interrupted fallback cut reports the suffix" {
     command -v setsid >/dev/null || skip "setsid is not on PATH"
     seed_branch_resume_in_source_a
-    printf '#!/usr/bin/env bash\nkill -TERM 0\n' > .git/hooks/post-checkout
-    chmod +x .git/hooks/post-checkout
-
-    # A process group of its own, so the hook's signal stops auto and not the suite.
-    MOCK_BRANCH_NAME="wip/mock-branch" PATH="$TEST_DIR/bin:$PATH" DEVCONTAINER=true \
-        run setsid -w "$RALPH" auto --resume --skip-push --no-metrics -g "the goal"
+    interrupt_at_checkout
+    MOCK_BRANCH_NAME="wip/mock-branch" resume_in_own_group --no-metrics
     [[ "$status" -eq 130 ]]
 
     rm .git/hooks/post-checkout
