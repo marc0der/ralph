@@ -815,6 +815,34 @@ MOCK
     [[ -z "$(git branch --list feat/mock-branch)" ]]
 }
 
+@test "an interrupted branch call leaves no temporary stream file" {
+    command -v setsid >/dev/null || skip "setsid is not on PATH"
+    seed_branch_resume <<< "- [ ] **open**"
+    mkdir "$BATS_TEST_TMPDIR/tmp"
+    cat > "$TEST_DIR/bin/claude" <<'MOCK'
+#!/usr/bin/env bash
+ls -A "$TMPDIR" > "$TMPDIR/../listing.part"
+mv "$TMPDIR/../listing.part" "$TMPDIR/../listing"
+sleep 5
+MOCK
+
+    # A process group of its own, so the signal reaches every process as Ctrl-C does.
+    local pid status_code=0 waited=0
+    TMPDIR="$BATS_TEST_TMPDIR/tmp" PATH="$TEST_DIR/bin:$PATH" DEVCONTAINER=true \
+        setsid "$RALPH" auto --resume --skip-push --no-metrics -g "the goal" > "$TEST_DIR/out" 2>&1 &
+    pid=$!
+    while [[ ! -f "$BATS_TEST_TMPDIR/listing" ]] && (( waited < 100 )); do
+        sleep 0.1
+        waited=$((waited + 1))
+    done
+    kill -TERM -- "-$pid"
+    wait "$pid" || status_code=$?
+
+    [[ "$status_code" -eq 130 ]]
+    grep -q '^ralph\.' "$BATS_TEST_TMPDIR/listing"
+    [[ -z "$(find "$BATS_TEST_TMPDIR/tmp" -maxdepth 1 -name 'ralph.*' -print -quit)" ]]
+}
+
 # --- Checks before plan (specs/031-branch-phase.md §3) ----------------------
 
 # Put the workspace on main, one commit behind a bare origin.

@@ -1569,6 +1569,8 @@ branch_model_name() {
     if [[ -z "$stream" ]] || ! { : > "$stream"; } 2>/dev/null; then
         temp_stream=$(mktemp "${TMPDIR:-/tmp}/ralph.XXXXXXXXXX") || return 1
         stream=$temp_stream
+        RALPH_TEMP_STREAM=$temp_stream
+        trap 'rm -f -- "$RALPH_TEMP_STREAM"' EXIT
     fi
 
     local started ended status=0 name="" noop=true
