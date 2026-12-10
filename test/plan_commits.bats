@@ -238,6 +238,94 @@ git -C source/empty add -- specs/x.md && git -C source/empty commit -q -m "docs(
     [[ "$output" != *"Error: plan pass"* ]]
 }
 
+# Leave specs/draft.md untracked, as an earlier plan run does.
+seed_untracked_spec() {
+    mkdir -p specs
+    echo "# Draft" > specs/draft.md
+}
+
+@test "a pass that deletes an untracked spec fails with the deletion error" {
+    "$RALPH" init
+    seed_untracked_spec
+    create_scripted_backend
+    # The plan edit would start a second pass, which no longer sees the draft.
+    on_iteration 1 'rm -- specs/draft.md && echo "note" >> IMPLEMENTATION_PLAN.md'
+
+    run_plan --skip-push -n 2
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"Error: plan pass 1 deleted specs/draft.md in .; plan may not delete or move a spec."* ]]
+}
+
+@test "a pass that edits an untracked spec passes" {
+    "$RALPH" init
+    seed_untracked_spec
+    create_scripted_backend
+    on_iteration 1 'echo "# Edit" >> specs/draft.md'
+
+    run_plan --skip-push
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"Error: plan pass"* ]]
+    grep -qxF "# Edit" specs/draft.md
+}
+
+@test "a pass that deletes a nested untracked spec fails in a path with a space" {
+    "$RALPH" init
+    nested_repo "source/my svc"
+    mkdir -p "source/my svc/specs"
+    echo "# Svc" > "source/my svc/specs/draft.md"
+    create_scripted_backend
+    on_iteration 1 'rm -- "source/my svc/specs/draft.md"'
+
+    run_plan --skip-push
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"Error: plan pass 1 deleted specs/draft.md in ./source/my svc; plan may not delete or move a spec."* ]]
+}
+
+@test "an earlier staged removal does not excuse deleting the untracked copy" {
+    "$RALPH" init
+    seed_committed_spec
+    git rm -q --cached -- specs/existing.md
+    create_scripted_backend
+    on_iteration 1 'rm -- specs/existing.md'
+
+    run_plan --skip-push
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"Error: plan pass 1 deleted specs/existing.md in .; plan may not delete or move a spec."* ]]
+}
+
+@test "plan passes over an untracked spec with a non-ASCII name" {
+    "$RALPH" init
+    mkdir -p specs
+    echo "# Draft" > specs/café.md
+    create_scripted_backend
+
+    run_plan --skip-push
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"Error: plan pass"* ]]
+}
+
+@test "plan passes over an untracked spec that is a dangling link" {
+    "$RALPH" init
+    mkdir -p specs
+    ln -s missing.md specs/link.md
+    create_scripted_backend
+
+    run_plan --skip-push
+    [ "$status" -eq 0 ]
+    [[ "$output" != *"Error: plan pass"* ]]
+}
+
+@test "a backend that fails after deleting an untracked spec fails the guard" {
+    "$RALPH" init
+    seed_untracked_spec
+    create_scripted_backend
+    on_iteration 1 'rm -- specs/draft.md && exit 3'
+
+    run_plan --skip-push
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"Error: plan pass 1 deleted specs/draft.md in .; plan may not delete or move a spec."* ]]
+}
+
 @test "plan runs beside a nested repository that git cannot read" {
     "$RALPH" init
     mkdir -p vendor/broken
