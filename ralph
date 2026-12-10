@@ -3550,6 +3550,7 @@ write_auto_state() {
         echo "failed_at=$(utc_now)"
         echo "run=$4"
         echo "phases=${#RALPH_PHASES[@]}"
+        [[ -z $5 ]] || echo "branch_source=$5"
     } > "$AUTO_STATE_FILE"
 }
 
@@ -3740,7 +3741,7 @@ cmd_auto() {
     # 130 under its own trap and auto records the phase in flight, prints the
     # report and exits 130. A signal to auto alone defers until the child
     # returns (§5 known hazard, §13 fix).
-    trap 'phase_state[phase_num]="interrupted"; phase_exit[phase_num]=130; write_auto_state "$phase_num" "$phase" 130 "${run_dir:-$recorded_run}"; auto_report; exit 130' SIGINT SIGTERM
+    trap 'phase_state[phase_num]="interrupted"; phase_exit[phase_num]=130; write_auto_state "$phase_num" "$phase" 130 "${run_dir:-$recorded_run}" "$auto_branch_source"; auto_report; exit 130' SIGINT SIGTERM
 
     # Resume entry (§5). A plain run starts at phase 1 and clears any stale
     # state file. --resume re-enters at the recorded phase, floored at
@@ -3777,6 +3778,8 @@ cmd_auto() {
         local recorded_exit
         recorded_exit=$(sed -n 's/^child_exit=//p' "$AUTO_STATE_FILE" | head -n1)
         recorded_run=$(sed -n 's/^run=//p' "$AUTO_STATE_FILE" | head -n1)
+        # keep_earlier_auto_json overrides this when auto.json has a source.
+        auto_branch_source=$(sed -n 's/^branch_source=//p' "$AUTO_STATE_FILE" | head -n1)
         start_phase=$recorded_phase
         [[ $start_phase -lt $RESUME_FLOOR ]] && start_phase=$RESUME_FLOOR
         # Manual-repair notice (§5 known hazard). Resume is unconditional; it
@@ -3916,7 +3919,7 @@ cmd_auto() {
                     fi
                     if [[ -n $refusal ]]; then
                         phase_state[phase_num]=$refusal
-                        write_auto_state "$phase_num" "$phase" 1 "${run_dir:-$recorded_run}"
+                        write_auto_state "$phase_num" "$phase" 1 "${run_dir:-$recorded_run}" "$auto_branch_source"
                         auto_report
                         exit 1
                     fi
@@ -3942,7 +3945,7 @@ cmd_auto() {
                 local detached_dirty_repo
                 if detached_dirty_repo=$(have_detached_dirty_spec_repo); then
                     phase_state[phase_num]="refused — $detached_dirty_repo is on a detached HEAD"
-                    write_auto_state "$phase_num" "$phase" 1 "${run_dir:-$recorded_run}"
+                    write_auto_state "$phase_num" "$phase" 1 "${run_dir:-$recorded_run}" "$auto_branch_source"
                     echo "Error: $detached_dirty_repo is on a detached HEAD." >&2
                     echo "Check out a branch, then run 'ralph auto --resume'." >&2
                     auto_report
@@ -3998,7 +4001,7 @@ cmd_auto() {
         phase_exit[phase_num]=$child_exit
         phase_state[phase_num]=$outcome
         if [[ $child_exit -ne 0 ]]; then
-            write_auto_state "$resume_at" "${RALPH_PHASES[resume_at - 1]}" "$child_exit" "${run_dir:-$recorded_run}"
+            write_auto_state "$resume_at" "${RALPH_PHASES[resume_at - 1]}" "$child_exit" "${run_dir:-$recorded_run}" "$auto_branch_source"
             echo "Re-run: $RALPH_SELF auto --resume" >&2
             auto_report
             exit 1

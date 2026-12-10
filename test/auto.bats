@@ -332,6 +332,7 @@ assert_resume_refuses_detached_dirty_specs() {
     grep -q '^phase=3$' .ralph/auto-state
     grep -q '^child_exit=3$' .ralph/auto-state
     grep -q '^phases=8$' .ralph/auto-state
+    [[ -z "$(sed -n '/^branch_source=/p' .ralph/auto-state)" ]]
 }
 
 @test "a completed lifecycle removes .ralph/auto-state" {
@@ -1259,6 +1260,7 @@ archive_previous_cycle() {
     local run_line
     run_line=$(grep '^run=' .ralph/auto-state)
     [[ -n "${run_line#run=}" ]]
+    echo "branch_source=fallback" >> .ralph/auto-state
 
     mv "$TEST_DIR/bin/claude" "$TEST_DIR/bin/claude.real"
     cat > "$TEST_DIR/bin/claude" <<MOCK
@@ -1284,6 +1286,7 @@ MOCK
 
     [[ "$status_code" -eq 130 ]]
     grep -qxF "$run_line" .ralph/auto-state
+    grep -qx "branch_source=fallback" .ralph/auto-state
 }
 
 @test "an exported RALPH_RUN_DIR gets nothing from auto --no-metrics" {
@@ -1388,6 +1391,46 @@ MOCK
     run_auto --resume --skip-push
     [[ "$status" -eq 0 ]]
     [[ "$output" == *"4 branch    ran — feat/the-goal in 1 repos (fallback name)"$'\n'* ]]
+}
+
+@test "a --no-metrics resume after a failed cut of a fallback name reports the suffix" {
+    fail_fallback_cut
+    run_auto --resume --skip-push --no-metrics
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"4 branch    ran — feat/the-goal in 1 repos (fallback name)"$'\n'* ]]
+}
+
+@test "a failed --no-metrics resume keeps branch_source in .ralph/auto-state" {
+    fail_fallback_cut
+    git -C source/a branch feat
+    run_auto --resume --skip-push --no-metrics
+    [[ "$status" -eq 1 ]]
+    grep -qx "branch_source=fallback" .ralph/auto-state
+}
+
+@test "a resume prefers the auto.json branch_source over .ralph/auto-state" {
+    fail_fallback_cut
+    sed -i.bak 's/^branch_source=.*/branch_source=model/' .ralph/auto-state && rm .ralph/auto-state.bak
+    run_auto --resume --skip-push
+    [[ "$output" == *"4 branch    ran — feat/the-goal in 1 repos (fallback name)"$'\n'* ]]
+}
+
+@test "a refusal before plan keeps branch_source in .ralph/auto-state" {
+    create_committing_backend
+    stale_workspace
+    seed_resume_state 3
+    echo "branch_source=fallback" >> .ralph/auto-state
+    run_auto --resume --skip-push --no-metrics
+    [[ "$output" == *"3 plan      refused — . not at origin/main"* ]]
+    grep -qx "branch_source=fallback" .ralph/auto-state
+}
+
+@test "a detached HEAD refusal keeps branch_source in .ralph/auto-state" {
+    seed_detached_dirty_resume 5 " "
+    echo "branch_source=fallback" >> .ralph/auto-state
+    run_auto --resume --skip-push --no-metrics
+    [[ "$output" == *"5 build     refused — . is on a detached HEAD"* ]]
+    grep -qx "branch_source=fallback" .ralph/auto-state
 }
 
 @test "a resume that cuts nothing adds no fallback suffix" {
