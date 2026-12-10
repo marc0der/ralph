@@ -1754,6 +1754,39 @@ MOCK
     [[ "$(git rev-parse --abbrev-ref '@{u}')" == "origin/base" ]]
 }
 
+@test "a workspace push takes the branch a detached pass checks out" {
+    "$RALPH" init
+    seed_open_item
+    create_committing_backend
+    add_bare_origin
+    git checkout --quiet --detach
+    mv "$TEST_DIR/bin/claude" "$TEST_DIR/bin/commit-claude"
+    printf '#!/usr/bin/env bash\ngit checkout --quiet -b pass-branch\nexec "%s"\n' \
+        "$TEST_DIR/bin/commit-claude" > "$TEST_DIR/bin/claude"
+    chmod +x "$TEST_DIR/bin/claude"
+
+    PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build -n 1
+    [ "$status" -eq 0 ]
+    [[ "$(git --git-dir="$TEST_DIR/remote.git" rev-parse pass-branch)" == "$(git rev-parse HEAD)" ]]
+}
+
+@test "a workspace push takes the branch a pass switches to" {
+    "$RALPH" init
+    seed_open_item
+    create_committing_backend
+    add_bare_origin
+    mv "$TEST_DIR/bin/claude" "$TEST_DIR/bin/commit-claude"
+    printf '#!/usr/bin/env bash\ngit checkout --quiet -b pass-branch\nexec "%s"\n' \
+        "$TEST_DIR/bin/commit-claude" > "$TEST_DIR/bin/claude"
+    chmod +x "$TEST_DIR/bin/claude"
+
+    PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build -n 1
+    [ "$status" -eq 0 ]
+    [[ "$(git --git-dir="$TEST_DIR/remote.git" rev-parse pass-branch)" == "$(git rev-parse HEAD)" ]]
+    run git --git-dir="$TEST_DIR/remote.git" rev-parse -q --verify push-branch
+    [ "$status" -ne 0 ]
+}
+
 @test "a pushing build prints Push output: by default and not under --quiet" {
     "$RALPH" init
     seed_open_item

@@ -3470,8 +3470,9 @@ cmd_loop() {
                 elif ! git rev-parse -q --verify HEAD >/dev/null 2>&1; then
                     echo "No commit on the workspace branch — skipping push."
                 else
-                    local push_output
-                    if ! push_output=$(push_branch . "$current_branch"); then
+                    local push_output pass_branch
+                    pass_branch=$(git branch --show-current)
+                    if ! push_output=$(push_branch . "$pass_branch"); then
                         echo "Push failed:" >&2
                         echo "$push_output" >&2
                         exit 1
