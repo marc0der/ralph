@@ -1441,6 +1441,16 @@ MOCK
     [[ "$output" == *"4 branch    skipped — already on feat/the-goal"$'\n'* ]]
 }
 
+@test "a resume that names the branch again adds no fallback suffix" {
+    fail_fallback_cut
+    git checkout -q main
+    git branch -q -D feat/the-goal
+    rm .ralph/feature-branch
+    run_auto --resume --skip-push
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"4 branch    ran — feat/mock-branch in 2 repos"$'\n'* ]]
+}
+
 @test "a resume keeps the recorded feature_branch over an edited branch file" {
     git branch feat
     seed_branch_resume <<< "- [ ] **open**"
