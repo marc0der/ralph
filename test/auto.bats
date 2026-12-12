@@ -823,6 +823,31 @@ PLAN
     [[ -f "${runs[0]}branch/metrics.jsonl" ]]
 }
 
+@test "phase 4 skips different feature branches with the workspace's branch" {
+    seed_branch_resume_in_source_a
+    git checkout -q -b feat/one
+    git -C source/a checkout -q -b feat/two
+    run_auto --resume --skip-push
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"4 branch    skipped — already on feat/one"* ]]
+    [[ "$(cat .ralph/feature-branch)" == "feat/one" ]]
+    [[ "$(git -C source/a branch --show-current)" == "feat/two" ]]
+    local -a runs=(.ralph/logs/*/)
+    [[ -d "${runs[0]}build" ]]
+    [[ ! -e "${runs[0]}branch" ]]
+}
+
+@test "phase 4 keeps a repository on another feature branch beside the cycle branch" {
+    seed_branch_resume_in_source_a
+    echo "feat/cycle" > .ralph/feature-branch
+    git -C source/a checkout -q -b feat/other
+    run_auto --resume --skip-push --no-metrics
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"4 branch    ran — feat/cycle in 1 repos"* ]]
+    [[ "$(git branch --show-current)" == "feat/cycle" ]]
+    [[ "$(git -C source/a branch --show-current)" == "feat/other" ]]
+}
+
 # Make the branch call, and no other call, exit 1 after its usual reply.
 fail_branch_calls() {
     mv "$TEST_DIR/bin/claude" "$TEST_DIR/bin/claude-reply"
