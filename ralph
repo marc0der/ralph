@@ -2722,6 +2722,8 @@ cmd_loop() {
 
     local run_dir="${RALPH_RUN_DIR:-}"
     unset RALPH_RUN_DIR
+    local in_auto="${RALPH_AUTO_CHILD:-false}"
+    unset RALPH_AUTO_CHILD
 
     local max_iterations=""
     local goal=""
@@ -3437,7 +3439,9 @@ cmd_loop() {
                     local cycle_branch repo="${default_push% *}"
                     cycle_branch=$(head -n 1 "$FEATURE_BRANCH_FILE")
                     echo "Error: $repo is on ${default_push##* }, but this cycle works on $cycle_branch; Ralph does not push it." >&2
-                    echo "Move the commits to $cycle_branch in $repo, then run 'ralph auto --resume'." >&2
+                    local rerun_command="ralph $section"
+                    [[ $in_auto == true ]] && rerun_command="ralph auto --resume"
+                    echo "Move the commits to $cycle_branch in $repo, then run '$rerun_command'." >&2
                     exit 1
                 fi
                 push_cycle_repos false "$quiet" || exit 1
@@ -3887,6 +3891,7 @@ cmd_auto() {
     # down, and so each child's traps and globals stay its own. On a phase
     # failure auto records the state file and exits 1.
     local child_exit
+    export RALPH_AUTO_CHILD=true
     BRANCH_SOURCE=""
     BRANCH_NAME=""
     BRANCH_CUT=()

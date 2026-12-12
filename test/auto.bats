@@ -902,6 +902,17 @@ MOCK
     [[ -z "$(git branch --list feat/mock-branch)" ]]
 }
 
+@test "push guard in auto hints at auto --resume" {
+    seed_branch_resume <<< "- [ ] **open**"
+    add_origin . "$BATS_TEST_TMPDIR/workspace.git"
+    echo feat/x > .ralph/feature-branch
+    run_auto --resume --no-branch --no-metrics
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"Error: . is on main, but this cycle works on feat/x; Ralph does not push it."* ]]
+    [[ "$output" == *"Move the commits to feat/x in ., then run 'ralph auto --resume'."* ]]
+    [[ "$output" != *"then run 'ralph build'."* ]]
+}
+
 @test "an interrupted branch call leaves no temporary stream file" {
     command -v setsid >/dev/null || skip "setsid is not on PATH"
     seed_branch_resume <<< "- [ ] **open**"

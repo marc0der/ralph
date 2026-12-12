@@ -2072,7 +2072,7 @@ guarded_workspace() {
         MOCK_NESTED_REPOS="." PATH="$TEST_DIR/bin:$PATH" run "$RALPH" "$mode" -n 1
         [ "$status" -eq 1 ]
         [[ "$output" == *"Error: . is on main, but this cycle works on feat/x; Ralph does not push it."* ]]
-        [[ "$output" == *"Move the commits to feat/x in ., then run 'ralph auto --resume'."* ]]
+        [[ "$output" == *"Move the commits to feat/x in ., then run 'ralph $mode'."* ]]
         [[ -z "$(git ls-remote origin)" ]]
     done
 }
