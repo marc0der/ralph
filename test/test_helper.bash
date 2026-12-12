@@ -47,12 +47,14 @@ setup() {
     GUARD_BIN="${BATS_RUN_TMPDIR:-$TEST_DIR}/guard-bin"
     if [[ ! -x "$GUARD_BIN/claude" ]]; then
         mkdir -p "$GUARD_BIN"
-        local cli
+        local cli guard_tmp
         for cli in claude codex copilot pi; do
+            # Parallel jobs build this together; a shared temp name lets one job's mv strand another's.
+            guard_tmp=$(mktemp "$GUARD_BIN/$cli.XXXXXX")
             printf '#!/usr/bin/env bash\necho "TEST BUG: %s reached an unmocked backend" >&2\nexit 99\n' "$cli" \
-                > "$GUARD_BIN/$cli.tmp"
-            chmod +x "$GUARD_BIN/$cli.tmp"
-            mv "$GUARD_BIN/$cli.tmp" "$GUARD_BIN/$cli"
+                > "$guard_tmp"
+            chmod +x "$guard_tmp"
+            mv "$guard_tmp" "$GUARD_BIN/$cli"
         done
     fi
     export PATH="$GUARD_BIN:$PATH"
