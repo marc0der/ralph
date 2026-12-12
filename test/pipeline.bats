@@ -2125,6 +2125,25 @@ guarded_workspace() {
     [[ "$output" == *"No 'origin' remote — skipping push."* ]]
 }
 
+@test "the backend does not see RALPH_AUTO_CHILD" {
+    "$RALPH" init
+    printf -- '- [ ] one\n' > IMPLEMENTATION_PLAN.md
+    mkdir -p "$TEST_DIR/bin"
+    cat > "$TEST_DIR/bin/claude" <<'MOCK'
+#!/usr/bin/env bash
+cat > /dev/null
+echo "${RALPH_AUTO_CHILD-unset}" > "$TEST_DIR/backend-env"
+echo '{"type":"result","subtype":"success","duration_ms":500,"duration_api_ms":400,"num_turns":2,"result":"Nothing to do.","session_id":"s2","total_cost_usd":0.01,"usage":{"input_tokens":10,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":5}}'
+MOCK
+    chmod +x "$TEST_DIR/bin/claude"
+
+    export TEST_DIR
+    RALPH_AUTO_CHILD=true PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build -n 1 --skip-push -y
+    [[ "$status" -eq 0 ]]
+
+    [[ "$(cat "$TEST_DIR/backend-env")" == "unset" ]]
+}
+
 @test "a default branch is pushed when no cycle branch is recorded" {
     "$RALPH" init
     seed_open_item
