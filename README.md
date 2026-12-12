@@ -82,7 +82,7 @@ ralph auto -g specs/checkout-flow.md
 
 ### The cycle's branch
 
-The `branch` phase keeps the cycle off your default branch, and only `auto` has it. After `plan`, one short model call names a feature branch, such as `feat/checkout-flow`, and ralph cuts it in the workspace and in every repository the plan touches. A repository already on a feature branch stays on it. When the repositories that are already on a feature branch share one, ralph reuses that name for the rest, with no model call. Pass `--no-branch` to stay on whatever is checked out.
+The `branch` phase keeps the cycle off your default branch, and only `auto` has it. After `plan`, one short model call names a feature branch, such as `feat/checkout-flow`, and ralph cuts it in the workspace and in every repository the plan touches. A repository already on a feature branch stays on it. When the repositories that are already on a feature branch share one, and its name has the form `<type>/<slug>`, such as `feat/checkout-flow`, ralph reuses that name for the rest, with no model call. Otherwise ralph asks the model for a name, for example when the shared branch is `develop`. Pass `--no-branch` to stay on whatever is checked out.
 
 With the phase on, `auto` refuses, and says what to do, when:
 
