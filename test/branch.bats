@@ -637,80 +637,6 @@ two_repos_on_main() {
     [ -z "$output" ]
 }
 
-@test "mixed_branch_listing lists each repository when one is on a feature branch" {
-    two_repos_on_main
-    git -C source/a checkout --quiet -b feat/x
-
-    run ralph_fn mixed_branch_listing "" . ./source/a
-
-    [ "$status" -eq 0 ]
-    [ "$output" = $'  . main\n  source/a feat/x' ]
-}
-
-@test "mixed_branch_listing finds two different feature branches mixed" {
-    two_repos_on_main
-    git checkout --quiet -b feat/x
-    git -C source/a checkout --quiet -b feat/y
-
-    run ralph_fn mixed_branch_listing "" . ./source/a
-
-    [ "$status" -eq 0 ]
-    [ "$output" = $'  . feat/x\n  source/a feat/y' ]
-}
-
-@test "mixed_branch_listing names a detached repository HEAD" {
-    two_repos_on_main
-    git checkout --quiet -b feat/x
-    git -C source/a checkout --quiet --detach
-
-    run ralph_fn mixed_branch_listing "" . ./source/a
-
-    [ "$status" -eq 0 ]
-    [ "$output" = $'  . feat/x\n  source/a HEAD' ]
-}
-
-@test "mixed_branch_listing passes one feature branch in every repository" {
-    two_repos_on_main
-    git checkout --quiet -b feat/x
-    git -C source/a checkout --quiet -b feat/x
-
-    run ralph_fn mixed_branch_listing "" . ./source/a
-
-    [ "$status" -eq 1 ]
-    [ -z "$output" ]
-}
-
-@test "mixed_branch_listing passes default branches and a detached HEAD" {
-    two_repos_on_main
-    git -C source/a checkout --quiet --detach
-
-    run ralph_fn mixed_branch_listing "" . ./source/a
-
-    [ "$status" -eq 1 ]
-    [ -z "$output" ]
-}
-
-@test "mixed_branch_listing passes the cycle branch beside a default branch" {
-    two_repos_on_main
-    git -C source/a checkout --quiet -b feat/x
-
-    run ralph_fn mixed_branch_listing feat/x . ./source/a
-
-    [ "$status" -eq 1 ]
-    [ -z "$output" ]
-}
-
-@test "mixed_branch_listing refuses a shared feature branch that is not the cycle's" {
-    two_repos_on_main
-    git checkout --quiet -b feat/y
-    git -C source/a checkout --quiet -b feat/y
-
-    run ralph_fn mixed_branch_listing feat/x . ./source/a
-
-    [ "$status" -eq 0 ]
-    [ "$output" = $'  . feat/y\n  source/a feat/y' ]
-}
-
 @test "shared_feature_branch fails when given no repository" {
     run ralph_fn shared_feature_branch
 
@@ -1117,6 +1043,17 @@ PLAN
     [ "$output" = $'code=0\nstate=skipped — already on feat/y\nname=feat/y\ncut=' ]
 }
 
+@test "branch_cut_set names the workspace's branch when the feature branches differ" {
+    plan_in_source_a
+    git checkout --quiet -b feat/x
+    git -C source/a checkout --quiet -b feat/y
+
+    cut_set
+
+    [ "$output" = $'code=0\nstate=skipped — already on feat/x\nname=feat/x\ncut=' ]
+    [ -z "$stderr" ]
+}
+
 @test "branch_cut_set skips a set that is on the cycle branch" {
     plan_in_source_a
     # A repository without commits is on no feature branch, yet a cut one counts as done.
@@ -1130,50 +1067,26 @@ PLAN
     [ "$output" = $'code=0\nstate=skipped — already on feat/x\nname=feat/x\ncut=' ]
 }
 
-@test "branch_cut_set refuses a mixed set and lists each repository" {
-    plan_in_source_a
-    git -C source/a checkout --quiet -b feat/x
-
-    cut_set
-
-    [ "$output" = $'code=4\nstate=refused — mixed branches\nname=\ncut=' ]
-    [ "$stderr" = "Error: the repositories this cycle touches are on different branches:
-  . main
-  source/a feat/x
-Put them all on one feature branch, or all on their default branch, then run 'ralph auto --resume'." ]
-}
-
-@test "branch_cut_set refuses a feature branch that is not the cycle's" {
+@test "branch_cut_set keeps a feature branch that is not the cycle's" {
     plan_in_source_a
     git checkout --quiet -b feat/y
     git -C source/a checkout --quiet -b feat/y
 
     cut_set feat/x
 
-    [[ "$output" == "code=4"* ]]
-    [[ "$stderr" == *"  source/a feat/y"* ]]
+    [ "$output" = $'code=0\nstate=skipped — already on feat/x\nname=feat/x\ncut=' ]
+    [ -z "$stderr" ]
 }
 
-@test "branch_cut_set refuses a repository on the previous cycle's branch" {
+@test "branch_cut_set keeps a repository on the previous cycle's branch" {
     plan_in_source_a
     git -C source/a checkout --quiet -b feat/old
     archive_feature_branch 20260101-000000 feat/old
 
     cut_set
 
-    [ "$output" = $'code=4\nstate=refused — ./source/a on the previous cycle\'s branch\nname=\ncut=' ]
-    [ "$stderr" = "Error: ./source/a is still on feat/old, the previous cycle's branch.
-Check out main in ./source/a, then run 'ralph auto --resume'." ]
-}
-
-@test "branch_cut_set asks for another branch where there is no default branch" {
-    git branch -M trunk
-    write_plan < /dev/null
-    archive_feature_branch 20260101-000000 trunk
-
-    cut_set
-
-    [[ "$stderr" == *"Check out another branch in ., then run"* ]]
+    [ "$output" = $'code=0\nstate=\nname=\ncut=.' ]
+    [ -z "$stderr" ]
 }
 
 @test "branch_cut_set ignores the previous branch outside the set" {
@@ -1406,18 +1319,6 @@ record_cycle_branch() {
 
     [[ "$output" == *$'name=feat/mock-branch\nsource=model\n'* ]]
     [ "$(cat .ralph/feature-branch)" = "feat/mock-branch" ]
-}
-
-@test "run_branch_phase records nothing for a mixed set" {
-    create_naming_backend
-    plan_in_source_a
-    git -C source/a checkout --quiet -b feat/x
-
-    branch_phase
-
-    [ "$output" = $'code=4\nstate=refused — mixed branches\nname=\nsource=\ncut=' ]
-    [ ! -e .ralph/feature-branch ]
-    [ ! -e mock-args ]
 }
 
 @test "run_branch_phase returns 3 for a stale nested repository and records nothing" {

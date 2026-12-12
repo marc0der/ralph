@@ -657,20 +657,6 @@ STUB
     [[ -f "${runs[0]}branch/metrics.jsonl" ]]
 }
 
-@test "a mixed-branch refusal records phase 4 and exits 1" {
-    seed_branch_resume_in_source_a
-    git -C source/a checkout -q -b feat/other
-    run_auto --resume --skip-push
-    [[ "$status" -eq 1 ]]
-    [[ "$output" == *"4 branch    refused — mixed branches"* ]]
-    [[ "$output" == *"5 build     not reached"* ]]
-    grep -qx 'phase=4' .ralph/auto-state
-    grep -qx 'phase_name=branch' .ralph/auto-state
-    grep -qx 'child_exit=1' .ralph/auto-state
-    local -a runs=(.ralph/logs/*/)
-    jq -e '.phases[3] | .state == "refused — mixed branches" and .exit == 1' "${runs[0]}auto.json"
-}
-
 @test "a stale base in phase 4 sends the resume back to plan" {
     seed_branch_resume_in_source_a
     add_origin source/a "$BATS_TEST_TMPDIR/a.git"
@@ -776,17 +762,6 @@ PLAN
     local -a runs=(.ralph/logs/*/)
     [[ -d "${runs[0]}build" ]]
     [[ ! -e "${runs[0]}branch" ]]
-}
-
-@test "phase 4 refuses main beside a feature branch and lists each repository" {
-    seed_branch_resume_in_source_a
-    git -C source/a checkout -q -b feat/invoices
-    run_auto --resume --skip-push --no-metrics
-    [[ "$status" -eq 1 ]]
-    [[ "$output" == *"Error: the repositories this cycle touches are on different branches:"$'\n'"  . main"$'\n'"  source/a feat/invoices"$'\n'* ]]
-    [[ "$output" == *"4 branch    refused — mixed branches"* ]]
-    [[ "$(git branch --show-current)" == "main" ]]
-    [[ ! -f .ralph/feature-branch ]]
 }
 
 # Make the branch call, and no other call, exit 1 after its usual reply.

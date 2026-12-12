@@ -1350,6 +1350,7 @@ previous_cycle_branch() {
 
 # Print the first of the given repositories, or of all when none is given, that
 # is on the previous cycle's branch.
+# shellcheck disable=SC2120  # only the tests give it repositories
 have_repo_on_previous_branch() {
     local name repo
     name=$(previous_cycle_branch)
@@ -1404,26 +1405,6 @@ shared_feature_branch() {
     echo "$shared"
 }
 
-# List the given repositories with their branches when they are mixed; $1 is the
-# cycle branch, or empty before there is one.
-mixed_branch_listing() {
-    local cycle="$1" repo mixed=false
-    shift
-    for repo in "$@"; do
-        if on_feature_branch "$repo" && [[ "$(repo_branch "$repo")" != "$cycle" ]]; then
-            mixed=true
-        fi
-    done
-    # Without a cycle branch, a feature branch that every repository shares is no mix.
-    if [[ -z "$cycle" ]] && shared_feature_branch "$@" >/dev/null; then
-        mixed=false
-    fi
-    $mixed || return 1
-    for repo in "$@"; do
-        echo "  ${repo#./} $(repo_branch "$repo")"
-    done
-}
-
 print_previous_branch_error() {
     local repo="$1"
     echo "Error: $repo is still on $(previous_cycle_branch), the previous cycle's branch." >&2
@@ -1440,33 +1421,20 @@ print_stale_base_error() {
 # call it outside a command substitution. $1 is the goal; $2 is the cycle branch,
 # or empty before there is one.
 branch_cut_set() {
-    local cycle="$2" repo listing goal_owner stale default
+    local cycle="$2" repo goal_owner stale default
     local -a members unchecked=()
     BRANCH_TO_CUT=()
     BRANCH_STATE=""
     BRANCH_NAME="$cycle"
     mapfile -t members < <(branch_repo_set)
 
-    if repo=$(have_repo_on_previous_branch "${members[@]}"); then
-        print_previous_branch_error "$repo"
-        BRANCH_STATE="refused — $repo on the previous cycle's branch"
-        return 4
-    fi
-    if listing=$(mixed_branch_listing "$cycle" "${members[@]}"); then
-        echo "Error: the repositories this cycle touches are on different branches:" >&2
-        echo "$listing" >&2
-        echo "Put them all on one feature branch, or all on their default branch, then run 'ralph auto --resume'." >&2
-        BRANCH_STATE="refused — mixed branches"
-        return 4
-    fi
-
     for repo in "${members[@]}"; do
-        [[ "$(repo_branch "$repo")" == "$cycle" ]] || BRANCH_TO_CUT+=("$repo")
+        if ! on_feature_branch "$repo" && [[ "$(repo_branch "$repo")" != "$cycle" ]]; then
+            BRANCH_TO_CUT+=("$repo")
+        fi
     done
-    if [[ -z "$cycle" ]] && BRANCH_NAME=$(shared_feature_branch "${members[@]}"); then
-        BRANCH_TO_CUT=()
-    fi
     if (( ${#BRANCH_TO_CUT[@]} == 0 )); then
+        [[ -n "$cycle" ]] || BRANCH_NAME=$(repo_branch .)
         # shellcheck disable=SC2034  # returned to the caller
         BRANCH_STATE="skipped — already on $BRANCH_NAME"
         return 0
@@ -3958,6 +3926,7 @@ cmd_auto() {
                     local -a base_repos=(.)
                     goal_owner=$(goal_repo "$goal")
                     [[ $goal_owner == . ]] || base_repos+=("$goal_owner")
+                    # shellcheck disable=SC2119  # no argument checks every repository
                     if blocked_repo=$(have_repo_on_previous_branch); then
                         refusal="refused — $blocked_repo on the previous cycle's branch"
                         print_previous_branch_error "$blocked_repo"
