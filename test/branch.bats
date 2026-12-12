@@ -1327,6 +1327,45 @@ record_cycle_branch() {
     [ -e mock-args ]
 }
 
+@test "run_branch_phase refuses a checked-out name that a repository holds" {
+    create_naming_backend
+    plan_in_source_a
+    git -C source/a checkout --quiet -b feat/x
+    git branch feat/x
+
+    branch_phase
+
+    [ "$output" = $'code=4\nstate=refused — feat/x exists in .\nname=feat/x\nsource=\ncut=' ]
+    [ "$stderr" = "Error: feat/x already exists in .; the branch phase cannot cut it there."$'\n'"Check out feat/x in ., then run 'ralph auto --resume'." ]
+    [ ! -e .ralph/feature-branch ]
+    [ "$(git symbolic-ref --short HEAD)" = "main" ]
+}
+
+@test "run_branch_phase refuses a checked-out name that origin holds" {
+    create_naming_backend
+    plan_in_source_a
+    git -C source/a checkout --quiet -b feat/x
+    add_origin . "$TEST_DIR/origin.git"
+    git -C "$TEST_DIR/origin.git" branch feat/x main
+
+    branch_phase
+
+    [ "$output" = $'code=4\nstate=refused — feat/x exists in .\nname=feat/x\nsource=\ncut=' ]
+    [ ! -e .ralph/feature-branch ]
+}
+
+@test "run_branch_phase leaves a recorded name that a repository holds to the cut" {
+    create_naming_backend
+    plan_in_source_a
+    record_cycle_branch feat/x
+    git -C source/a branch feat/x
+
+    branch_phase
+
+    [ "$output" = $'code=1\nstate=failed — exit 1\nname=feat/x\nsource=\ncut=.' ]
+    [ "$(cat .ralph/feature-branch)" = "feat/x" ]
+}
+
 @test "run_branch_phase sets no source when every repository is on the recorded branch" {
     create_naming_backend
     git checkout --quiet -b feat/x

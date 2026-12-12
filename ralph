@@ -1417,6 +1417,12 @@ print_stale_base_error() {
     echo "Pull or push $default in $repo, then run 'ralph auto --resume'." >&2
 }
 
+print_name_exists_error() {
+    local name="$1" repo="$2"
+    echo "Error: $name already exists in $repo; the branch phase cannot cut it there." >&2
+    echo "Check out $name in $repo, then run 'ralph auto --resume'." >&2
+}
+
 # Decide what the branch phase has left to cut. It returns through globals, so
 # call it outside a command substitution. $1 is the goal; $2 is the cycle branch,
 # or empty before there is one.
@@ -1604,6 +1610,17 @@ run_branch_phase() {
         # shellcheck disable=SC2034  # returned to the caller
         BRANCH_STATE="failed — exit 1"
         return 1
+    fi
+    # A model or fallback name is already free; a checked-out one is not checked yet.
+    if [[ "$BRANCH_SOURCE" == existing ]]; then
+        for repo in ${BRANCH_TO_CUT[@]+"${BRANCH_TO_CUT[@]}"}; do
+            have_branch_name "$BRANCH_NAME" "$repo" || continue
+            print_name_exists_error "$BRANCH_NAME" "$repo"
+            BRANCH_SOURCE=""
+            # shellcheck disable=SC2034  # returned to the caller
+            BRANCH_STATE="refused — $BRANCH_NAME exists in $repo"
+            return 4
+        done
     fi
     if ! { mkdir -p "$ARCHIVE_DIR" && printf '%s\n' "$BRANCH_NAME" > "$FEATURE_BRANCH_FILE"; }; then
         # shellcheck disable=SC2034  # returned to the caller

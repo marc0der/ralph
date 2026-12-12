@@ -764,6 +764,23 @@ PLAN
     [[ ! -e "${runs[0]}branch" ]]
 }
 
+@test "phase 4 refuses a checked-out name that a repository holds" {
+    seed_branch_resume_in_source_a
+    git -C source/a checkout -q -b feat/x
+    git branch feat/x
+    run_auto --resume --skip-push --no-metrics
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"Error: feat/x already exists in .; the branch phase cannot cut it there."* ]]
+    [[ "$output" == *"Check out feat/x in ., then run 'ralph auto --resume'."* ]]
+    [[ "$output" == *"4 branch    refused — feat/x exists in ."* ]]
+    [[ "$output" == *"5 build     not reached"* ]]
+    [[ ! -e .ralph/feature-branch ]]
+    [[ "$(git branch --show-current)" == "main" ]]
+    grep -qx 'phase=4' .ralph/auto-state
+    grep -qx 'phase_name=branch' .ralph/auto-state
+    grep -qx 'child_exit=1' .ralph/auto-state
+}
+
 # Make the branch call, and no other call, exit 1 after its usual reply.
 fail_branch_calls() {
     mv "$TEST_DIR/bin/claude" "$TEST_DIR/bin/claude-reply"
