@@ -412,62 +412,6 @@ archive_feature_branch() {
     [ -z "$output" ]
 }
 
-@test "have_repo_on_previous_branch prints the first repository on that branch" {
-    init_repo source/a
-    init_repo source/b
-    git -C source/a checkout --quiet -b feat/old
-    git -C source/b checkout --quiet -b feat/old
-    archive_feature_branch 20260101-000000 feat/old
-
-    run ralph_fn have_repo_on_previous_branch
-
-    [ "$status" -eq 0 ]
-    [ "$output" = "./source/a" ]
-}
-
-@test "have_repo_on_previous_branch keeps a repository path that holds a space" {
-    init_repo "source/my repo"
-    git -C "source/my repo" checkout --quiet -b feat/old
-    archive_feature_branch 20260101-000000 feat/old
-
-    run ralph_fn have_repo_on_previous_branch
-
-    [ "$output" = "./source/my repo" ]
-}
-
-@test "have_repo_on_previous_branch checks only the given repositories" {
-    init_repo source/a
-    git -C source/a checkout --quiet -b feat/old
-    archive_feature_branch 20260101-000000 feat/old
-
-    run ralph_fn have_repo_on_previous_branch .
-    [ "$status" -eq 1 ]
-    [ -z "$output" ]
-
-    run ralph_fn have_repo_on_previous_branch . ./source/a
-    [ "$status" -eq 0 ]
-    [ "$output" = "./source/a" ]
-}
-
-@test "have_repo_on_previous_branch checks the workspace in a subdirectory of a repository" {
-    git checkout --quiet -b feat/old
-    mkdir work
-    cd work
-    archive_feature_branch 20260101-000000 feat/old
-
-    run ralph_fn have_repo_on_previous_branch
-
-    [ "$status" -eq 0 ]
-    [ "$output" = "." ]
-}
-
-@test "have_repo_on_previous_branch fails without an archived feature-branch file" {
-    run ralph_fn have_repo_on_previous_branch
-
-    [ "$status" -eq 1 ]
-    [ -z "$output" ]
-}
-
 @test "have_stale_base_repo prints a repository behind origin/main" {
     add_origin . "$TEST_DIR/origin.git"
     advance_origin "$TEST_DIR/origin.git"

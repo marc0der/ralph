@@ -991,20 +991,20 @@ archive_previous_cycle() {
     [[ "$output" != *"TEST BUG"* ]]
 }
 
-@test "a nested repository on the previous cycle's branch refuses before a model call" {
+@test "the check before plan passes the previous cycle's branch" {
+    create_committing_backend
     git branch -M main
     nested_repo source/a
     git -C source/a branch -M main
     git -C source/a checkout -q -b feat/previous
     archive_previous_cycle
+    mkdir -p source/a/specs
+    echo "draft" > source/a/specs/x.md
     run_auto --skip-push --no-metrics
-    [[ "$status" -eq 1 ]]
-    [[ "$output" == *"Error: ./source/a is still on feat/previous, the previous cycle's branch."* ]]
-    [[ "$output" == *"Check out main in ./source/a, then run 'ralph auto --resume'."* ]]
-    [[ "$output" == *"3 plan      refused — ./source/a on the previous cycle's branch"* ]]
-    [[ "$output" != *"TEST BUG"* ]]
-    grep -qx 'phase=3' .ralph/auto-state
-    grep -qx 'child_exit=1' .ralph/auto-state
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"3 plan      ran"* ]]
+    [[ "$output" == *"4 branch    ran — feat/previous in 1 repos"* ]]
+    [[ "$(git -C source/a branch --show-current)" == "feat/previous" ]]
 }
 
 # --- Dry run ----------------------------------------------------------------

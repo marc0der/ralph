@@ -1348,26 +1348,6 @@ previous_cycle_branch() {
     fi
 }
 
-# Print the first of the given repositories, or of all when none is given, that
-# is on the previous cycle's branch.
-# shellcheck disable=SC2120  # only the tests give it repositories
-have_repo_on_previous_branch() {
-    local name repo
-    name=$(previous_cycle_branch)
-    while IFS= read -r repo; do
-        if [[ "$(repo_branch "$repo")" == "$name" ]]; then
-            echo "$repo"
-            return 0
-        fi
-    done < <(if (( $# )); then
-        printf '%s\n' "$@"
-    else
-        echo .
-        repo_state | sed 's/ [^ ]*$//' | grep -vxF .
-    fi)
-    return 1
-}
-
 # Print '<repo> <default>' for the first of the given repositories that the
 # branch phase cannot cut from; see specs/031-branch-phase.md §3.
 have_stale_base_repo() {
@@ -1403,12 +1383,6 @@ shared_feature_branch() {
     done
     [[ -n "$shared" ]] || return 1
     echo "$shared"
-}
-
-print_previous_branch_error() {
-    local repo="$1"
-    echo "Error: $repo is still on $(previous_cycle_branch), the previous cycle's branch." >&2
-    echo "Check out $(default_branch "$repo" || echo 'another branch') in $repo, then run 'ralph auto --resume'." >&2
 }
 
 print_stale_base_error() {
@@ -3943,22 +3917,15 @@ cmd_auto() {
                     exit 1
                 fi
                 if $branch_enabled; then
-                    local blocked_repo goal_owner stale default refusal=""
+                    local blocked_repo goal_owner stale default
                     local -a base_repos=(.)
                     goal_owner=$(goal_repo "$goal")
                     [[ $goal_owner == . ]] || base_repos+=("$goal_owner")
-                    # shellcheck disable=SC2119  # no argument checks every repository
-                    if blocked_repo=$(have_repo_on_previous_branch); then
-                        refusal="refused — $blocked_repo on the previous cycle's branch"
-                        print_previous_branch_error "$blocked_repo"
-                    elif stale=$(have_stale_base_repo "${base_repos[@]}"); then
+                    if stale=$(have_stale_base_repo "${base_repos[@]}"); then
                         blocked_repo=${stale% *}
                         default=${stale##* }
-                        refusal="refused — $blocked_repo not at origin/$default"
+                        phase_state[phase_num]="refused — $blocked_repo not at origin/$default"
                         print_stale_base_error "$blocked_repo" "$default"
-                    fi
-                    if [[ -n $refusal ]]; then
-                        phase_state[phase_num]=$refusal
                         write_auto_state "$phase_num" "$phase" 1 "${run_dir:-$recorded_run}" "$auto_name_source"
                         auto_report
                         exit 1
