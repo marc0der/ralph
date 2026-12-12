@@ -1396,7 +1396,7 @@ have_stale_base_repo() {
 shared_feature_branch() {
     local repo branch shared=""
     for repo in "$@"; do
-        on_feature_branch "$repo" || return 1
+        on_feature_branch "$repo" || continue
         branch=$(repo_branch "$repo")
         [[ -z "$shared" || "$branch" == "$shared" ]] || return 1
         shared=$branch
@@ -1422,13 +1422,13 @@ print_stale_base_error() {
 # or empty before there is one.
 branch_cut_set() {
     local cycle="$2" repo goal_owner stale default
-    local -a members unchecked=()
+    local -a unchecked=()
     BRANCH_TO_CUT=()
     BRANCH_STATE=""
     BRANCH_NAME="$cycle"
-    mapfile -t members < <(branch_repo_set)
+    mapfile -t BRANCH_MEMBERS < <(branch_repo_set)
 
-    for repo in "${members[@]}"; do
+    for repo in "${BRANCH_MEMBERS[@]}"; do
         if ! on_feature_branch "$repo" && [[ "$(repo_branch "$repo")" != "$cycle" ]]; then
             BRANCH_TO_CUT+=("$repo")
         fi
@@ -1585,13 +1585,17 @@ run_branch_phase() {
     if (( ${#BRANCH_TO_CUT[@]} == 0 )); then
         [[ -n "$cycle" ]] || BRANCH_SOURCE=existing
     elif [[ -z "$cycle" ]]; then
-        if BRANCH_NAME=$(branch_model_name "$@"); then
-            BRANCH_SOURCE=model
+        if BRANCH_NAME=$(shared_feature_branch "${BRANCH_MEMBERS[@]}") && valid_branch_name "$BRANCH_NAME"; then
+            BRANCH_SOURCE=existing
         else
-            BRANCH_NAME=$(fallback_branch_name "$goal")
-            BRANCH_SOURCE=fallback
+            if BRANCH_NAME=$(branch_model_name "$@"); then
+                BRANCH_SOURCE=model
+            else
+                BRANCH_NAME=$(fallback_branch_name "$goal")
+                BRANCH_SOURCE=fallback
+            fi
+            BRANCH_NAME=$(free_branch_name "$BRANCH_NAME" "${BRANCH_TO_CUT[@]}")
         fi
-        BRANCH_NAME=$(free_branch_name "$BRANCH_NAME" "${BRANCH_TO_CUT[@]}")
     fi
 
     # Checked here, because a caller's '||' turns errexit off.

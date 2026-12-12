@@ -625,7 +625,7 @@ two_repos_on_main() {
     [ -z "$output" ]
 }
 
-@test "shared_feature_branch fails when the shared name is one repository's default" {
+@test "shared_feature_branch skips a default branch" {
     two_repos_on_main
     git checkout --quiet -b develop
     git -C source/a checkout --quiet -b develop
@@ -633,8 +633,8 @@ two_repos_on_main() {
 
     run ralph_fn shared_feature_branch . ./source/a
 
-    [ "$status" -eq 1 ]
-    [ -z "$output" ]
+    [ "$status" -eq 0 ]
+    [ "$output" = "develop" ]
 }
 
 @test "shared_feature_branch fails when given no repository" {
@@ -1299,6 +1299,32 @@ record_cycle_branch() {
     [ "$output" = $'code=0\nstate=skipped — already on feat/y\nname=feat/y\nsource=existing\ncut=' ]
     [ "$(cat .ralph/feature-branch)" = "feat/y" ]
     [ ! -e mock-args ]
+}
+
+@test "run_branch_phase takes the one checked-out feature branch" {
+    create_naming_backend
+    plan_in_source_a
+    git -C source/a checkout --quiet -b feat/x
+
+    branch_phase
+
+    [ "$output" = $'code=0\nstate=ran — feat/x in 1 repos\nname=feat/x\nsource=existing\ncut=.' ]
+    [ "$(cat .ralph/feature-branch)" = "feat/x" ]
+    [ "$(git symbolic-ref --short HEAD)" = "feat/x" ]
+    [ "$(git -C source/a symbolic-ref --short HEAD)" = "feat/x" ]
+    [ ! -e mock-args ]
+}
+
+@test "run_branch_phase asks the model beside develop" {
+    create_naming_backend
+    plan_in_source_a
+    git -C source/a checkout --quiet -b develop
+
+    branch_phase
+
+    [ "$output" = $'code=0\nstate=ran — feat/mock-branch in 1 repos\nname=feat/mock-branch\nsource=model\ncut=.' ]
+    [ "$(git -C source/a symbolic-ref --short HEAD)" = "develop" ]
+    [ -e mock-args ]
 }
 
 @test "run_branch_phase sets no source when every repository is on the recorded branch" {
