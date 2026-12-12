@@ -259,6 +259,17 @@ merged. An operator who stays on the previous cycle's branch chose to continue i
 that name. A renamed cycle branch would split the repositories already cut, or already on the
 branch, from the rest.
 
+The refusal for a name that exists prints, naming the first such repository in `repo_state`
+order:
+
+```
+Error: <name> already exists in <repo>; the branch phase cannot cut it there.
+Check out <name> in <repo>, then run 'ralph auto --resume'.
+```
+
+Assumption: this message is the safer option, because its hint names the operator action that
+§6 "A reused name that exists elsewhere" describes.
+
 **6. The cut.** In each repository still to cut, in `repo_state` order, Ralph runs
 `git checkout -b <name>`, with no start point. The base check
 leaves `HEAD` at or ahead of `origin/<default>`, so the base is the commit `HEAD` names in both
