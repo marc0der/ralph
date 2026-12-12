@@ -1285,6 +1285,20 @@ record_cycle_branch() {
     [ "$(git symbolic-ref --short HEAD)" = "main" ]
 }
 
+@test "run_branch_phase refuses a checked-out name that a nested repository holds" {
+    create_naming_backend
+    plan_in_source_a
+    git checkout --quiet -b feat/x
+    git -C source/a branch feat/x
+
+    branch_phase
+
+    [ "$output" = $'code=4\nstate=refused — feat/x exists in ./source/a\nname=feat/x\nsource=\ncut=' ]
+    [[ "$stderr" == "Error: feat/x already exists in ./source/a"* ]]
+    [ ! -e .ralph/feature-branch ]
+    [ "$(git -C source/a symbolic-ref --short HEAD)" = "main" ]
+}
+
 @test "run_branch_phase refuses a checked-out name that origin holds" {
     create_naming_backend
     plan_in_source_a
