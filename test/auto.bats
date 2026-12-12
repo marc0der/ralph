@@ -781,6 +781,48 @@ PLAN
     grep -qx 'child_exit=1' .ralph/auto-state
 }
 
+@test "phase 4 gives the main repositories the one checked-out feature branch" {
+    seed_branch_resume_in_source_a
+    git -C source/a checkout -q -b feat/other
+    printf '#!/usr/bin/env bash\ntouch "%s"\n' "$BATS_TEST_TMPDIR/source-a-checkout" \
+        > source/a/.git/hooks/post-checkout
+    chmod +x source/a/.git/hooks/post-checkout
+    run_auto --resume --skip-push
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"4 branch    ran — feat/other in 1 repos"* ]]
+    [[ "$(git branch --show-current)" == "feat/other" ]]
+    [[ ! -e "$BATS_TEST_TMPDIR/source-a-checkout" ]]
+    local -a runs=(.ralph/logs/*/)
+    jq -e '.branch_source == "existing"' "${runs[0]}auto.json"
+    [[ -d "${runs[0]}build" ]]
+    [[ ! -e "${runs[0]}branch" ]]
+}
+
+@test "phase 4 asks the model when two feature branches differ" {
+    local service
+    for service in a b; do
+        nested_repo "source/$service"
+        git -C "source/$service" branch -M main
+    done
+    git -C source/a checkout -q -b feat/one
+    git -C source/b checkout -q -b feat/two
+    seed_branch_resume <<'PLAN'
+- [ ] **first**
+  Files: `source/a/x.md`
+- [ ] **second**
+  Files: `source/b/y.md`
+PLAN
+    run_auto --resume --skip-push
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"4 branch    ran — feat/mock-branch in 1 repos"* ]]
+    [[ "$(git branch --show-current)" == "feat/mock-branch" ]]
+    [[ "$(git -C source/a branch --show-current)" == "feat/one" ]]
+    [[ "$(git -C source/b branch --show-current)" == "feat/two" ]]
+    local -a runs=(.ralph/logs/*/)
+    jq -e '.branch_source == "model"' "${runs[0]}auto.json"
+    [[ -f "${runs[0]}branch/metrics.jsonl" ]]
+}
+
 # Make the branch call, and no other call, exit 1 after its usual reply.
 fail_branch_calls() {
     mv "$TEST_DIR/bin/claude" "$TEST_DIR/bin/claude-reply"
