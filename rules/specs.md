@@ -44,9 +44,9 @@ frozen.
 - *RULE-005 Name what an amendment replaces:* A spec that `amends` names, in its intro, each
   amended spec and the sections it replaces. Every section it does not name stands.
   *Why:* a partial override with no stated boundary leaves the reader to guess which clause binds.
-- *RULE-006 Frozen after its cycle:* Edit a spec only during the cycle that authored it, until
-  that cycle is archived or cleaned. After that, change it only through a later spec. Never edit
-  an earlier spec to record that a later one changed it.
+- *RULE-006 Frozen once merged:* Edit a spec in place until the feature branch that authored it
+  merges into the default branch, across any number of cycles on that branch. After that, change
+  it only through a later spec. Never edit an earlier spec to record that a later one changed it.
   *Why:* plans and findings cite specs by section; rewriting a past spec moves the standard under
   code that already shipped against it.
 - *RULE-007 What, not how:* State observable behaviour: commands, output, exit codes, files.
@@ -110,8 +110,8 @@ overrides, so it must declare `amends` and name the clause (RULE-004, RULE-005).
 3. Nothing in a superseded spec binds.
 
 *When facing edge cases:*
-- A spec from the current cycle is wrong: edit it in place (RULE-006).
-- A spec from an earlier cycle is wrong, even in one word that changes meaning: write a new spec
+- A spec not yet merged into the default branch is wrong: edit it in place (RULE-006).
+- A merged spec is wrong, even in one word that changes meaning: write a new spec
   that amends it. A typo that changes no meaning stays.
 - You cannot tell which earlier specs a change touches: read every spec with the same `area`
   before you write the frontmatter.
@@ -133,7 +133,7 @@ overrides, so it must declare `amends` and name the clause (RULE-004, RULE-005).
   ```
 
 - *Code review focus:* a diff under `specs/` adds one new file, or edits only specs authored in
-  the current cycle. The frontmatter keys agree with the intro's list of replaced sections.
+  a branch not yet merged. The frontmatter keys agree with the intro's list of replaced sections.
 
 ## Related Rules
 
@@ -161,7 +161,7 @@ overrides, so it must declare `amends` and name the clause (RULE-004, RULE-005).
 - Must list every touched earlier spec under `supersedes`, `amends` or `extends`, with lower ids
   only.
 - Must name the replaced sections in the intro of an amending spec.
-- Must not edit a spec once its cycle is archived or cleaned.
+- Must not edit a spec once its branch has merged into the default branch.
 
 *Quick Decision Guide:*
 When in doubt, write a new spec that amends the latest one stating the clause.
