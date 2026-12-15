@@ -500,6 +500,8 @@ cmd_init() {
         fi
     done
 
+    seed_config_skill
+
     if $with_prompts; then
         local prompts_dir="$CONFIG_DIR/prompts"
         if [[ ! -d "$prompts_dir" ]]; then
@@ -532,6 +534,26 @@ scaffold() {
         cp "$source" "$target"
         echo "Created: $target"
     fi
+}
+
+seed_config_skill() {
+    local source="$CONFIG_DIR/skills/ralph-config/SKILL.md"
+    local agent_dirs=()
+    [[ -d .claude ]] && agent_dirs+=(.claude)
+    [[ -d .pi ]] && agent_dirs+=(.pi)
+    [[ ${#agent_dirs[@]} -eq 0 ]] && agent_dirs=(.agents)
+
+    local dir target
+    for dir in "${agent_dirs[@]}"; do
+        target="$dir/skills/ralph-config/SKILL.md"
+        if [[ -f "$target" ]]; then
+            echo "Skipped: $target already exists"
+        else
+            mkdir -p "${target%/*}"
+            cp "$source" "$target"
+            echo "Created: $target"
+        fi
+    done
 }
 
 cmd_sandbox() {

@@ -170,3 +170,59 @@ load test_helper
     [[ "$(grep -cxF '.pi/skills/ralph-config/' .gitignore)" -eq 1 ]]
     [[ "$(grep -cxF '.agents/skills/ralph-config/' .gitignore)" -eq 1 ]]
 }
+
+@test "init seeds the skill into .claude when only .claude exists" {
+    mkdir .claude
+    run "$RALPH" init
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"Created: .claude/skills/ralph-config/SKILL.md"* ]]
+    cmp .claude/skills/ralph-config/SKILL.md "$RALPH_CONFIG_DIR/skills/ralph-config/SKILL.md"
+    [[ ! -e .pi ]]
+    [[ ! -e .agents ]]
+}
+
+@test "init seeds the skill into .pi when only .pi exists" {
+    mkdir .pi
+    run "$RALPH" init
+    [[ "$status" -eq 0 ]]
+    cmp .pi/skills/ralph-config/SKILL.md "$RALPH_CONFIG_DIR/skills/ralph-config/SKILL.md"
+    [[ ! -e .claude ]]
+    [[ ! -e .agents ]]
+}
+
+@test "init seeds both native destinations with the same bytes" {
+    mkdir .claude .pi
+    run "$RALPH" init
+    [[ "$status" -eq 0 ]]
+    cmp .claude/skills/ralph-config/SKILL.md "$RALPH_CONFIG_DIR/skills/ralph-config/SKILL.md"
+    cmp .pi/skills/ralph-config/SKILL.md "$RALPH_CONFIG_DIR/skills/ralph-config/SKILL.md"
+    [[ ! -e .agents ]]
+}
+
+@test "init seeds .agents and creates no native directory when neither exists" {
+    run "$RALPH" init
+    [[ "$status" -eq 0 ]]
+    cmp .agents/skills/ralph-config/SKILL.md "$RALPH_CONFIG_DIR/skills/ralph-config/SKILL.md"
+    [[ ! -e .claude ]]
+    [[ ! -e .pi ]]
+}
+
+@test "init keeps an edited skill copy and reports it skipped" {
+    mkdir .claude
+    mkdir -p .claude/skills/ralph-config
+    echo "local edit" > .claude/skills/ralph-config/SKILL.md
+    run "$RALPH" init
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"Skipped: .claude/skills/ralph-config/SKILL.md already exists"* ]]
+    [[ "$(cat .claude/skills/ralph-config/SKILL.md)" == "local edit" ]]
+}
+
+@test "init seeds a missing peer beside an edited copy" {
+    mkdir .claude .pi
+    mkdir -p .claude/skills/ralph-config
+    echo "local edit" > .claude/skills/ralph-config/SKILL.md
+    run "$RALPH" init
+    [[ "$status" -eq 0 ]]
+    [[ "$(cat .claude/skills/ralph-config/SKILL.md)" == "local edit" ]]
+    cmp .pi/skills/ralph-config/SKILL.md "$RALPH_CONFIG_DIR/skills/ralph-config/SKILL.md"
+}
