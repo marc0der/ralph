@@ -6,8 +6,10 @@ SKILL="$BATS_TEST_DIRNAME/../skills/ralph-config/SKILL.md"
 
 @test "skill frontmatter names the skill and disables model invocation" {
     [[ "$(sed -n 1p "$SKILL")" == "---" ]]
-    grep -qxF 'name: ralph-config' "$SKILL"
-    [[ "$(grep -cx 'disable-model-invocation: true' "$SKILL")" -eq 1 ]]
+    local frontmatter
+    frontmatter="$(sed -n '2,/^---$/p' "$SKILL")"
+    grep -qxF 'name: ralph-config' <<< "$frontmatter"
+    grep -qxF 'disable-model-invocation: true' <<< "$frontmatter"
     grep -q '^description: .*model.*effort' "$SKILL"
 }
 
@@ -49,6 +51,7 @@ SKILL="$BATS_TEST_DIRNAME/../skills/ralph-config/SKILL.md"
     [[ "$output" == *"Skills:     $RALPH_CONFIG_DIR/skills/"* ]]
     cmp "$SKILL" "$RALPH_CONFIG_DIR/skills/ralph-config/SKILL.md"
     [[ ! -e "$TEST_DIR/home/.config/ralph" ]]
+    [[ -z "$(find "$TEST_DIR/home" -name SKILL.md)" ]]
 }
 
 @test "install.sh refreshes a stale installed skill" {
@@ -60,11 +63,17 @@ SKILL="$BATS_TEST_DIRNAME/../skills/ralph-config/SKILL.md"
 }
 
 @test "install.sh leaves a project skill copy unchanged" {
-    mkdir -p "$TEST_DIR/home" .claude/skills/ralph-config
-    echo "local edit" > .claude/skills/ralph-config/SKILL.md
+    local dir
+    mkdir -p "$TEST_DIR/home"
+    for dir in .claude .pi .agents; do
+        mkdir -p "$dir/skills/ralph-config"
+        echo "local edit in $dir" > "$dir/skills/ralph-config/SKILL.md"
+    done
     HOME="$TEST_DIR/home" RALPH_BIN_DIR="$TEST_DIR/install-bin" run "$BATS_TEST_DIRNAME/../install.sh"
     [[ "$status" -eq 0 ]]
-    [[ "$(cat .claude/skills/ralph-config/SKILL.md)" == "local edit" ]]
+    for dir in .claude .pi .agents; do
+        [[ "$(cat "$dir/skills/ralph-config/SKILL.md")" == "local edit in $dir" ]]
+    done
 }
 
 @test "skill settings section names the resolution order and inheritance" {
