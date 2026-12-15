@@ -67,3 +67,14 @@ Prepare the per-phase `model` and `effort` settings in `./ralph.yaml` for the ne
 - Never invent a model ID. Never write a known-incompatible model and effort pair.
 - Never run a `pi auth` command, read a credential, or make a paid probe call.
 - A model catalog proves no account access and no runtime support. Ask the operator to resolve the doubt or accept it.
+
+## 6. Propose and wait for approval
+
+- Show the goal, the complexity band, the supporting evidence, and the material uncertainties.
+- Show the config source and whether the write creates `./ralph.yaml`.
+- Show a before and after table of backend, `model` and `effort` for `plan`, `build`, `review`, `fix` and `retro`.
+- The before values are the effective values, including inherited and built-in values, not only the keys in the file.
+- Give a short reason for every phase and for every exception to the left-shift pattern.
+- Show every accepted availability or compatibility uncertainty.
+- Warn that `-m` or `-e` on `ralph auto` replaces every per-phase value and defeats the allocation.
+- Ask for explicit approval of the proposal. Rejection, silence or no change writes nothing. A revised proposal needs new approval.
