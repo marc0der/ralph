@@ -205,3 +205,18 @@ SKILL="$BATS_TEST_DIRNAME/../skills/ralph-config/SKILL.md"
     grep -qF "Require a \`diff\` from the base that touches only \`model\`, \`effort\` and new phase lines." "$SKILL"
     grep -qF 'A failed check stops without a write or a repair.' "$SKILL"
 }
+
+@test "skill write section checks the source cksum before writing" {
+    grep -qF '## 9. Write the file' "$SKILL"
+    grep -qF "Record the \`cksum\` of the source config with the proposal. Compare it before the write. Refresh the proposal when the source has changed, and never overwrite newer edits." "$SKILL"
+}
+
+@test "skill write section moves a temporary file into place" {
+    grep -qF "Write the validated content to a temporary file beside \`./ralph.yaml\`." "$SKILL"
+    grep -qF "Move the temporary file over \`./ralph.yaml\` with \`mv\`." "$SKILL"
+}
+
+@test "skill write section cleans up on failure and summarises on success" {
+    grep -qF "On any failure, remove the temporary file and leave \`./ralph.yaml\` unchanged." "$SKILL"
+    grep -qF 'Summarise the changed phase settings and the path written.' "$SKILL"
+}
