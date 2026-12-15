@@ -593,6 +593,17 @@ write_learnings_pass() {
     run_retro_expecting_artifact_failure PROMPT_review.md
 }
 
+@test "a retro pass that edits the seeded skill copy fails and restores the file" {
+    setup_artifact_pass 'echo extra >> .agents/skills/ralph-config/SKILL.md'
+    run_retro_expecting_artifact_failure .agents/skills/ralph-config/SKILL.md
+}
+
+@test "a retro pass that adds a file to the .claude skill copy fails and names it" {
+    mkdir .claude
+    setup_artifact_pass 'echo extra > .claude/skills/ralph-config/extra.md'
+    run_retro_expecting_artifact_failure .claude/skills/ralph-config/extra.md
+}
+
 @test "a retro pass that creates ralph.yaml fails and restores the file" {
     setup_artifact_pass 'echo "defaults: {}" > ralph.yaml'
     run_retro_expecting_artifact_failure ralph.yaml

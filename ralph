@@ -1420,7 +1420,7 @@ retro_tree_state() {
 # may not touch: the learnings file and the run logs, in `logs/` and the old
 # `metrics/`, are left out.
 retro_artifact_state() {
-    local path
+    local path skill_dir
     {
         for path in IMPLEMENTATION_PLAN.md PROGRESS.md ralph.yaml PROMPT_*.md; do
             if [[ -f "$path" ]]; then
@@ -1434,6 +1434,12 @@ retro_artifact_state() {
                 fi
             done < <(find -H "$ARCHIVE_DIR" \( -path "$ARCHIVE_DIR/logs" -o -path "$ARCHIVE_DIR/metrics" \) -prune -o -type f -print0)
         fi
+        for skill_dir in .claude/skills/ralph-config .pi/skills/ralph-config .agents/skills/ralph-config; do
+            [[ -d "$skill_dir" ]] || continue
+            while IFS= read -r -d '' path; do
+                hash_readable_artifact "$path" || return 1
+            done < <(find -H "$skill_dir" -type f -print0)
+        done
     } | LC_ALL=C sort
 }
 
