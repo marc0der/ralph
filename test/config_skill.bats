@@ -140,3 +140,27 @@ SKILL="$BATS_TEST_DIRNAME/../skills/ralph-config/SKILL.md"
 @test "skill model section treats a catalog as no proof of access" {
     grep -qF 'A model catalog proves no account access and no runtime support. Ask the operator to resolve the doubt or accept it.' "$SKILL"
 }
+
+@test "skill proposal section lists what the proposal shows" {
+    grep -qF '## 6. Propose and wait for approval' "$SKILL"
+    grep -qF 'Show the goal, the complexity band, the supporting evidence, and the material uncertainties.' "$SKILL"
+    grep -qF "Show the config source and whether the write creates \`./ralph.yaml\`." "$SKILL"
+}
+
+@test "skill proposal section shows an effective before and after table for five phases" {
+    grep -qF "Show a before and after table of backend, \`model\` and \`effort\` for \`plan\`, \`build\`, \`review\`, \`fix\` and \`retro\`." "$SKILL"
+    grep -qF 'The before values are the effective values, including inherited and built-in values, not only the keys in the file.' "$SKILL"
+}
+
+@test "skill proposal section gives reasons and shows accepted uncertainty" {
+    grep -qF 'Give a short reason for every phase and for every exception to the left-shift pattern.' "$SKILL"
+    grep -qF 'Show every accepted availability or compatibility uncertainty.' "$SKILL"
+}
+
+@test "skill proposal section warns that CLI overrides replace phase values" {
+    grep -qF "Warn that \`-m\` or \`-e\` on \`ralph auto\` replaces every per-phase value and defeats the allocation." "$SKILL"
+}
+
+@test "skill proposal section writes nothing without approval" {
+    grep -qF 'Ask for explicit approval of the proposal. Rejection, silence or no change writes nothing. A revised proposal needs new approval.' "$SKILL"
+}
