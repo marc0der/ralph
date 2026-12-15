@@ -56,3 +56,14 @@ Prepare the per-phase `model` and `effort` settings in `./ralph.yaml` for the ne
 - Never use a preset table, a cost figure, a numerical token saving or a total run cost without evidence.
 - Never treat effort labels as a portable measure of intelligence or cost across models and providers.
 - Never promise that higher effort guarantees a better outcome.
+
+## 5. Choose models and effort levels
+
+- Keep the resolved backend of every phase. Never change a backend.
+- For `claude`, use `opus`, `sonnet` or another supported Claude model ID. Accepted efforts vary by model.
+- For `pi`, list the local models with `pi --list-models`. Write each model as a `provider/model` ID.
+- For `pi`, allow the efforts `off`, `minimal`, `low`, `medium`, `high` and `xhigh`. Never write `max`. Check the `thinking` column for the model.
+- Keep the provider of each `pi` phase. Ask the operator when a provider or the stronger and cheaper tiers are unclear.
+- Never invent a model ID. Never write a known-incompatible model and effort pair.
+- Never run a `pi auth` command, read a credential, or make a paid probe call.
+- A model catalog proves no account access and no runtime support. Ask the operator to resolve the doubt or accept it.

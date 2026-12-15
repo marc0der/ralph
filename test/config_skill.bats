@@ -116,3 +116,27 @@ SKILL="$BATS_TEST_DIRNAME/../skills/ralph-config/SKILL.md"
     grep -qF 'Never treat effort labels as a portable measure of intelligence or cost across models and providers.' "$SKILL"
     grep -qF 'Never promise that higher effort guarantees a better outcome.' "$SKILL"
 }
+
+@test "skill model section keeps the backend and sets claude models" {
+    grep -qF '## 5. Choose models and effort levels' "$SKILL"
+    grep -qF 'Keep the resolved backend of every phase. Never change a backend.' "$SKILL"
+    grep -qF "For \`claude\`, use \`opus\`, \`sonnet\` or another supported Claude model ID. Accepted efforts vary by model." "$SKILL"
+}
+
+@test "skill model section discovers pi models locally and bounds pi efforts" {
+    grep -qF "For \`pi\`, list the local models with \`pi --list-models\`. Write each model as a \`provider/model\` ID." "$SKILL"
+    grep -qF "For \`pi\`, allow the efforts \`off\`, \`minimal\`, \`low\`, \`medium\`, \`high\` and \`xhigh\`. Never write \`max\`. Check the \`thinking\` column for the model." "$SKILL"
+}
+
+@test "skill model section keeps the pi provider and asks on unclear tiers" {
+    grep -qF "Keep the provider of each \`pi\` phase. Ask the operator when a provider or the stronger and cheaper tiers are unclear." "$SKILL"
+}
+
+@test "skill model section forbids invented IDs, auth, credentials and paid probes" {
+    grep -qF 'Never invent a model ID. Never write a known-incompatible model and effort pair.' "$SKILL"
+    grep -qF "Never run a \`pi auth\` command, read a credential, or make a paid probe call." "$SKILL"
+}
+
+@test "skill model section treats a catalog as no proof of access" {
+    grep -qF 'A model catalog proves no account access and no runtime support. Ask the operator to resolve the doubt or accept it.' "$SKILL"
+}
