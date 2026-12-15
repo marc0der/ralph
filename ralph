@@ -546,6 +546,10 @@ seed_config_skill() {
     local dir target
     for dir in "${agent_dirs[@]}"; do
         target="$dir/skills/ralph-config/SKILL.md"
+        if [[ (-e "$target" || -L "$target") && ! -f "$target" ]]; then
+            echo "Error: cannot create $target" >&2
+            exit 1
+        fi
         if [[ -f "$target" ]]; then
             echo "Skipped: $target already exists"
         else
