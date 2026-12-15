@@ -144,3 +144,29 @@ load test_helper
     [[ "$output" != *"Added to .gitignore:"* ]]
     cmp .gitignore "$BATS_TEST_DIRNAME/../.gitignore"
 }
+
+@test "init ignores the three ralph-config skill copies" {
+    run "$RALPH" init
+    [[ "$status" -eq 0 ]]
+    grep -qxF ".claude/skills/ralph-config/" .gitignore
+    grep -qxF ".pi/skills/ralph-config/" .gitignore
+    grep -qxF ".agents/skills/ralph-config/" .gitignore
+}
+
+@test "init does not ignore whole agent directories" {
+    run "$RALPH" init
+    [[ "$status" -eq 0 ]]
+    [[ "$(grep -cxF '.claude/' .gitignore)" -eq 0 ]]
+    [[ "$(grep -cxF '.pi/' .gitignore)" -eq 0 ]]
+    [[ "$(grep -cxF '.agents/' .gitignore)" -eq 0 ]]
+}
+
+@test "init twice leaves one entry per ralph-config skill ignore" {
+    run "$RALPH" init
+    [[ "$status" -eq 0 ]]
+    run "$RALPH" init
+    [[ "$status" -eq 0 ]]
+    [[ "$(grep -cxF '.claude/skills/ralph-config/' .gitignore)" -eq 1 ]]
+    [[ "$(grep -cxF '.pi/skills/ralph-config/' .gitignore)" -eq 1 ]]
+    [[ "$(grep -cxF '.agents/skills/ralph-config/' .gitignore)" -eq 1 ]]
+}
