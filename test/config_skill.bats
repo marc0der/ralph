@@ -164,3 +164,25 @@ SKILL="$BATS_TEST_DIRNAME/../skills/ralph-config/SKILL.md"
 @test "skill proposal section writes nothing without approval" {
     grep -qF 'Ask for explicit approval of the proposal. Rejection, silence or no change writes nothing. A revised proposal needs new approval.' "$SKILL"
 }
+
+@test "skill edit section picks the base file in order" {
+    grep -qF '## 7. Edit ralph.yaml' "$SKILL"
+    grep -qF "Base the edit on \`./ralph.yaml\`. Without it, base the edit on the central config, then on the built-in settings." "$SKILL"
+}
+
+@test "skill edit section writes all five phases and leaves defaults alone" {
+    grep -qF "Write explicit \`model\` and \`effort\` in all five phase sections. Add each missing section and key." "$SKILL"
+    grep -qF "Never change \`defaults\`. Keep \`fix\` independent of \`build\`." "$SKILL"
+}
+
+@test "skill edit section edits text and forbids re-serialising" {
+    grep -qF "Edit the file lines as text. Never run \`yq -i\`, and never re-serialise the file." "$SKILL"
+}
+
+@test "skill edit section keeps comments byte for byte" {
+    grep -qF 'Keep every comment byte for byte, including inline comments. Never uncomment a commented example.' "$SKILL"
+}
+
+@test "skill edit section refuses unsafe YAML structures" {
+    grep -qF 'Refuse a flow-style phase section, an anchor, an alias, a tag or multiple documents. Explain the refusal and stop.' "$SKILL"
+}
