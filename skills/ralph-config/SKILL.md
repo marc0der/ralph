@@ -32,3 +32,27 @@ Prepare the per-phase `model` and `effort` settings in `./ralph.yaml` for the ne
 - Read the built-in values from `BACKEND_PHASE_DEFAULTS` and `BACKEND_DEFAULT_MODEL` in the installed `ralph`.
 - The host agent does not decide the Ralph backend. Running inside pi does not make the Ralph backend pi.
 - When a phase resolves to `codex` or `copilot`, stop without a write. Explain that this skill tunes only `claude` and `pi`.
+
+## 3. Assess complexity
+
+- Inspect the goal, the specs, the project instructions, the code and the tests. Ask nothing they answer.
+- Assign overall complexity `low`, `medium` or `high`. Cite evidence from the goal and the repository.
+- Weigh requirement ambiguity and open design decisions.
+- Weigh the breadth of the change, coupling between components, and external integrations.
+- Weigh failure impact, including security, data loss and compatibility risks.
+- Weigh available tests, ease of verification, and unfamiliar implementation areas.
+- Length alone sets no band. A short spec is not low complexity by itself. A long spec is not high complexity by itself.
+- Separate implementation difficulty, planning uncertainty and review risk. Each can differ from the overall band.
+
+## 4. Allocate models and effort
+
+- Give `plan` and `review` the stronger settings. Stronger planning reduces downstream uncertainty. Review protects the quality gate.
+- Give `build` a cheaper setting that exploits the plan.
+- Give `fix` settings above `build`. Fix must close the findings reliably.
+- Give `retro` an economical setting.
+- Plan and review need not share the same effort.
+- State a goal-specific reason for every exception. A risky build can justify a stronger model. A trivial goal can justify one model for all phases.
+- Count repeated build passes in the cost of a build setting.
+- Never use a preset table, a cost figure, a numerical token saving or a total run cost without evidence.
+- Never treat effort labels as a portable measure of intelligence or cost across models and providers.
+- Never promise that higher effort guarantees a better outcome.
