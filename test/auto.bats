@@ -1059,3 +1059,11 @@ MOCK
     [[ "$status" -eq 0 ]]
     [[ -z "$(find . -name auto.json -not -path './.git/*')" ]]
 }
+
+@test "auto init seeds the ralph-config skill and writes no ralph.yaml" {
+    create_committing_backend
+    run_auto --skip-push --no-metrics
+    [[ "$status" -eq 0 ]]
+    [[ -f .agents/skills/ralph-config/SKILL.md ]]
+    [[ ! -e ralph.yaml ]]
+}
