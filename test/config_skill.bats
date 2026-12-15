@@ -211,6 +211,11 @@ SKILL="$BATS_TEST_DIRNAME/../skills/ralph-config/SKILL.md"
     grep -qF "Record the \`cksum\` of the source config with the proposal. Compare it before the write. Refresh the proposal when the source has changed, and never overwrite newer edits." "$SKILL"
 }
 
+@test "skill write section refuses to create a ralph.yaml that appeared" {
+    grep -qF "When the proposal creates \`./ralph.yaml\`, require \`./ralph.yaml\` to be still absent before the \`mv\`." "$SKILL"
+    grep -qF "When \`./ralph.yaml\` now exists, refresh the proposal and write nothing." "$SKILL"
+}
+
 @test "skill write section moves a temporary file into place" {
     grep -qF "Write the validated content to a temporary file beside \`./ralph.yaml\`." "$SKILL"
     grep -qF "Move the temporary file over \`./ralph.yaml\` with \`mv\`." "$SKILL"

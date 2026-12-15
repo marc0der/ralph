@@ -46,9 +46,12 @@ contract; they do not prove model judgment.
 
 - Fixture: none; once with a central `config.yaml` under `RALPH_CONFIG_DIR`, once with neither.
 - Goal: any goal with a real change to recommend.
-- Operator answer: approve.
+- Operator answer: approve; then, in a further run, approve and create `./ralph.yaml` between
+  approval and write.
 - Expected: the proposal names the central file, then the built-in settings, as the baseline and
   says `./ralph.yaml` is new. Only `./ralph.yaml` is created. The central config keeps its bytes.
+  When `./ralph.yaml` appears before the write, the skill shows a refreshed proposal and
+  `./ralph.yaml` keeps the bytes the operator wrote.
 
 ## Invalid, unsafe and failed writes
 
