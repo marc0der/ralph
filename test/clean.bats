@@ -47,3 +47,17 @@ load test_helper
     [[ "$(cat ralph.yaml)" == "defaults: {}" ]]
     [[ "$output" != *"ralph.yaml"* ]]
 }
+
+@test "clean keeps edited ralph-config skill copies" {
+    "$RALPH" init
+    local dir
+    for dir in .claude .pi .agents; do
+        mkdir -p "$dir/skills/ralph-config"
+        echo "local edit in $dir" > "$dir/skills/ralph-config/SKILL.md"
+    done
+    run "$RALPH" clean
+    [[ "$status" -eq 0 ]]
+    for dir in .claude .pi .agents; do
+        [[ "$(cat "$dir/skills/ralph-config/SKILL.md")" == "local edit in $dir" ]]
+    done
+}

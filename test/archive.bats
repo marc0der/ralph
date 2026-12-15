@@ -59,3 +59,18 @@ load test_helper
     run find .ralph -name ralph.yaml
     [[ -z "$output" ]]
 }
+
+@test "archive keeps edited ralph-config skill copies and archives none" {
+    "$RALPH" init
+    local dir
+    for dir in .claude .pi .agents; do
+        mkdir -p "$dir/skills/ralph-config"
+        echo "local edit in $dir" > "$dir/skills/ralph-config/SKILL.md"
+    done
+    run "$RALPH" archive
+    [[ "$status" -eq 0 ]]
+    for dir in .claude .pi .agents; do
+        [[ "$(cat "$dir/skills/ralph-config/SKILL.md")" == "local edit in $dir" ]]
+    done
+    [[ -z "$(find .ralph -name SKILL.md)" ]]
+}
