@@ -61,3 +61,20 @@ SKILL="$BATS_TEST_DIRNAME/../skills/ralph-config/SKILL.md"
     [[ "$status" -eq 0 ]]
     [[ "$(cat .claude/skills/ralph-config/SKILL.md)" == "local edit" ]]
 }
+
+@test "skill settings section names the resolution order and inheritance" {
+    grep -qF '## 2. Resolve the current settings' "$SKILL"
+    grep -qF "Resolve each of the five phases to an effective backend, \`model\` and \`effort\` before you recommend anything." "$SKILL"
+    grep -qF "Read \`./ralph.yaml\` first, then \`\${RALPH_CONFIG_DIR:-\$HOME/.config/ralph}/config.yaml\`, then use the built-in settings." "$SKILL"
+    grep -qF "Read the winning file whole. A phase inherits each missing key from \`defaults\`, key by key." "$SKILL"
+    grep -qF "A phase with a different backend than \`defaults\` inherits no \`model\` or \`effort\`." "$SKILL"
+}
+
+@test "skill settings section reads built-ins and leaves the backend to Ralph" {
+    grep -qF "Read the built-in values from \`BACKEND_PHASE_DEFAULTS\` and \`BACKEND_DEFAULT_MODEL\` in the installed \`ralph\`." "$SKILL"
+    grep -qF 'The host agent does not decide the Ralph backend. Running inside pi does not make the Ralph backend pi.' "$SKILL"
+}
+
+@test "skill settings section stops on codex and copilot phases" {
+    grep -qF "When a phase resolves to \`codex\` or \`copilot\`, stop without a write. Explain that this skill tunes only \`claude\` and \`pi\`." "$SKILL"
+}
