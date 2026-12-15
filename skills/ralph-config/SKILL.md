@@ -100,6 +100,7 @@ Prepare the per-phase `model` and `effort` settings in `./ralph.yaml` for the ne
 ## 9. Write the file
 
 - Record the `cksum` of the source config with the proposal. Compare it before the write. Refresh the proposal when the source has changed, and never overwrite newer edits.
+- When the proposal creates `./ralph.yaml`, require `./ralph.yaml` to be still absent before the `mv`. When `./ralph.yaml` now exists, refresh the proposal and write nothing.
 - Write the validated content to a temporary file beside `./ralph.yaml`.
 - Move the temporary file over `./ralph.yaml` with `mv`.
 - On any failure, remove the temporary file and leave `./ralph.yaml` unchanged.
