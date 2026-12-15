@@ -29,6 +29,11 @@ Prepare the per-phase `model` and `effort` settings in `./ralph.yaml` for the ne
 - Read `./ralph.yaml` first, then `${RALPH_CONFIG_DIR:-$HOME/.config/ralph}/config.yaml`, then use the built-in settings.
 - Read the winning file whole. A phase inherits each missing key from `defaults`, key by key.
 - A phase with a different backend than `defaults` inherits no `model` or `effort`.
+- When `defaults` sets no `backend`, the `defaults` backend is `claude`.
+- A `model` or `effort` that the phase neither sets nor inherits takes the built-in value of that phase for its backend.
+- This built-in fallback applies also when a config file wins.
+- The built-in `model` is the `BACKEND_PHASE_DEFAULTS` entry of the phase, else `BACKEND_DEFAULT_MODEL`.
+- The built-in `effort` is the `BACKEND_PHASE_DEFAULTS` entry of the phase, else none: Ralph passes no effort and the backend CLI uses its own default.
 - Read the built-in values from `BACKEND_PHASE_DEFAULTS` and `BACKEND_DEFAULT_MODEL` in the installed `ralph`.
 - The host agent does not decide the Ralph backend. Running inside pi does not make the Ralph backend pi.
 - When a phase resolves to `codex` or `copilot`, stop without a write. Explain that this skill tunes only `claude` and `pi`.
