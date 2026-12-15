@@ -19,6 +19,7 @@ config.
 | `install.sh` | Copies the script, prompts, templates and container config into place |
 | `prompts/` | The prompt for each pass: `plan.md`, `build.md`, `review.md`, `retro.md` |
 | `templates/` | `IMPLEMENTATION_PLAN.md`, `PROGRESS.md` and `config.yaml` templates |
+| `skills/` | The shipped `ralph-config` skill, installed and seeded into projects |
 | `container/` | The devcontainer `Dockerfile` and `devcontainer.json` |
 | `test/` | The BATS suite; shared helpers and mock backends in `test/test_helper.bash` |
 | `specs/` | Numbered specs, in the order they were decided |
