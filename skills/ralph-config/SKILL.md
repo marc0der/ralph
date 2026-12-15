@@ -78,3 +78,12 @@ Prepare the per-phase `model` and `effort` settings in `./ralph.yaml` for the ne
 - Show every accepted availability or compatibility uncertainty.
 - Warn that `-m` or `-e` on `ralph auto` replaces every per-phase value and defeats the allocation.
 - Ask for explicit approval of the proposal. Rejection, silence or no change writes nothing. A revised proposal needs new approval.
+
+## 7. Edit ralph.yaml
+
+- Base the edit on `./ralph.yaml`. Without it, base the edit on the central config, then on the built-in settings.
+- Write explicit `model` and `effort` in all five phase sections. Add each missing section and key.
+- Never change `defaults`. Keep `fix` independent of `build`.
+- Edit the file lines as text. Never run `yq -i`, and never re-serialise the file.
+- Keep every comment byte for byte, including inline comments. Never uncomment a commented example.
+- Refuse a flow-style phase section, an anchor, an alias, a tag or multiple documents. Explain the refusal and stop.
