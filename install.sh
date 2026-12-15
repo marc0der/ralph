@@ -24,6 +24,10 @@ cp "$SCRIPT_DIR/templates/PROGRESS.md" "$CONFIG_DIR/templates/PROGRESS.md"
 cp "$SCRIPT_DIR/templates/IMPLEMENTATION_PLAN.md" "$CONFIG_DIR/templates/IMPLEMENTATION_PLAN.md"
 echo "  Templates:  $CONFIG_DIR/templates/"
 
+mkdir -p "$CONFIG_DIR/skills/ralph-config"
+cp "$SCRIPT_DIR/skills/ralph-config/SKILL.md" "$CONFIG_DIR/skills/ralph-config/SKILL.md"
+echo "  Skills:     $CONFIG_DIR/skills/"
+
 mkdir -p "$CONFIG_DIR/container"
 cp "$SCRIPT_DIR/container/Dockerfile" "$CONFIG_DIR/container/Dockerfile"
 cp "$SCRIPT_DIR/container/devcontainer.json" "$CONFIG_DIR/container/devcontainer.json"
