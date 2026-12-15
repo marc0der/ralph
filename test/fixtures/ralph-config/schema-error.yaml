@@ -1,0 +1,6 @@
+defaults:
+  backend: claude
+
+build:
+  model: sonnet
+  max_tokens: 4000

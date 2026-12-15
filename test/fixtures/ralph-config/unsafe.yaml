@@ -1,0 +1,7 @@
+defaults: &base
+  backend: claude
+  model: sonnet
+
+build: {model: sonnet, effort: high}
+
+fix: *base
