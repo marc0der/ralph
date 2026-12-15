@@ -87,3 +87,12 @@ Prepare the per-phase `model` and `effort` settings in `./ralph.yaml` for the ne
 - Edit the file lines as text. Never run `yq -i`, and never re-serialise the file.
 - Keep every comment byte for byte, including inline comments. Never uncomment a commented example.
 - Refuse a flow-style phase section, an anchor, an alias, a tag or multiple documents. Explain the refusal and stop.
+
+## 8. Validate the proposed file
+
+- Build a `mktemp -d` git repository that holds the proposed `ralph.yaml` and an `IMPLEMENTATION_PLAN.md`.
+- Require exit 0 from `ralph plan --dry-run -y -g ralph-config-check` in that repository.
+- Read each phase `model` and `effort` from the proposed file with `yq`. Require a match with the approved proposal.
+- Stop without a write when `ralph` or mikefarah `yq` v4 is missing.
+- Require a `diff` from the base that touches only `model`, `effort` and new phase lines.
+- A failed check stops without a write or a repair.

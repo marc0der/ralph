@@ -186,3 +186,22 @@ SKILL="$BATS_TEST_DIRNAME/../skills/ralph-config/SKILL.md"
 @test "skill edit section refuses unsafe YAML structures" {
     grep -qF 'Refuse a flow-style phase section, an anchor, an alias, a tag or multiple documents. Explain the refusal and stop.' "$SKILL"
 }
+
+@test "skill validation section checks the proposed file in a temporary repository" {
+    grep -qF '## 8. Validate the proposed file' "$SKILL"
+    grep -qF "Build a \`mktemp -d\` git repository that holds the proposed \`ralph.yaml\` and an \`IMPLEMENTATION_PLAN.md\`." "$SKILL"
+    grep -qF "Require exit 0 from \`ralph plan --dry-run -y -g ralph-config-check\` in that repository." "$SKILL"
+}
+
+@test "skill validation section matches phase settings to the approval" {
+    grep -qF "Read each phase \`model\` and \`effort\` from the proposed file with \`yq\`. Require a match with the approved proposal." "$SKILL"
+}
+
+@test "skill validation section stops when a tool is missing" {
+    grep -qF "Stop without a write when \`ralph\` or mikefarah \`yq\` v4 is missing." "$SKILL"
+}
+
+@test "skill validation section limits the diff and forbids repair" {
+    grep -qF "Require a \`diff\` from the base that touches only \`model\`, \`effort\` and new phase lines." "$SKILL"
+    grep -qF 'A failed check stops without a write or a repair.' "$SKILL"
+}
