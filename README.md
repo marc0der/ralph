@@ -97,6 +97,27 @@ ralph plan -g "New goal"
 
 Use `ralph clean` instead of `archive` if you don't need the history. `plan` enforces this step: it refuses to run over a built cycle that was not archived or cleaned.
 
+### Preparing the config for a goal
+
+One set of phase defaults rarely fits every goal. The `ralph-config` skill assesses an upcoming goal and proposes a `model` and `effort` for each of the five phases. Give it goal text, one or more spec paths, or a goal already clear from the conversation. It reads the specs, the project's instructions, the code and tests, and your current config, and asks only what they cannot answer. It tunes phases that resolve to the `claude` or `pi` backend. It stops when a phase resolves to `codex` or `copilot`, and never changes a phase's backend or a pi provider.
+
+Nothing runs it automatically. It shows its complexity assessment, the evidence and a before and after table for every phase, and waits for your approval. Silence, rejection or a no-change result writes nothing. By default it leans effort left: a stronger model for plan and review, a cheaper one for build, a stronger one for fix than for build, and an economical retro. Each exception needs a reason specific to the goal.
+
+An approved change touches only `model` and `effort` under `plan`, `build`, `review`, `fix` and `retro` in `./ralph.yaml`. Every comment, unrelated key and the central config stay as they were. The skill validates the proposed file and writes it all or nothing.
+
+```text
+/ralph-config specs/checkout-flow.md        # Claude Code
+/skill:ralph-config specs/checkout-flow.md  # pi
+```
+
+Then start the run as a separate step:
+
+```bash
+ralph auto -g specs/checkout-flow.md
+```
+
+`-m` or `-e` on `ralph auto` replaces the per-phase values for every phase, which defeats the allocation. Leave both off to use what the skill wrote.
+
 ### Keeping learnings
 
 `ralph retro` reads `PROGRESS.md` and rewrites `.ralph/learnings.md`, the only file it may touch. Plan, build and review read that file as advice, and the project's `AGENTS.md` or `CLAUDE.md` wins wherever they disagree. A learning earns a place only when it saves an iteration, no prose in the repository states it, and it stays true for the next goal.
