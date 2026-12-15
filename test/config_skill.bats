@@ -70,6 +70,14 @@ SKILL="$BATS_TEST_DIRNAME/../skills/ralph-config/SKILL.md"
     grep -qF "A phase with a different backend than \`defaults\` inherits no \`model\` or \`effort\`." "$SKILL"
 }
 
+@test "skill settings section states the implicit claude backend and built-in fallback" {
+    grep -qF "When \`defaults\` sets no \`backend\`, the \`defaults\` backend is \`claude\`." "$SKILL"
+    grep -qF "A \`model\` or \`effort\` that the phase neither sets nor inherits takes the built-in value of that phase for its backend." "$SKILL"
+    grep -qF 'This built-in fallback applies also when a config file wins.' "$SKILL"
+    grep -qF "The built-in \`model\` is the \`BACKEND_PHASE_DEFAULTS\` entry of the phase, else \`BACKEND_DEFAULT_MODEL\`." "$SKILL"
+    grep -qF "The built-in \`effort\` is the \`BACKEND_PHASE_DEFAULTS\` entry of the phase, else none: Ralph passes no effort and the backend CLI uses its own default." "$SKILL"
+}
+
 @test "skill settings section reads built-ins and leaves the backend to Ralph" {
     grep -qF "Read the built-in values from \`BACKEND_PHASE_DEFAULTS\` and \`BACKEND_DEFAULT_MODEL\` in the installed \`ralph\`." "$SKILL"
     grep -qF 'The host agent does not decide the Ralph backend. Running inside pi does not make the Ralph backend pi.' "$SKILL"
