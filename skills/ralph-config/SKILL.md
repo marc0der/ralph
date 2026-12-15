@@ -96,3 +96,11 @@ Prepare the per-phase `model` and `effort` settings in `./ralph.yaml` for the ne
 - Stop without a write when `ralph` or mikefarah `yq` v4 is missing.
 - Require a `diff` from the base that touches only `model`, `effort` and new phase lines.
 - A failed check stops without a write or a repair.
+
+## 9. Write the file
+
+- Record the `cksum` of the source config with the proposal. Compare it before the write. Refresh the proposal when the source has changed, and never overwrite newer edits.
+- Write the validated content to a temporary file beside `./ralph.yaml`.
+- Move the temporary file over `./ralph.yaml` with `mv`.
+- On any failure, remove the temporary file and leave `./ralph.yaml` unchanged.
+- Summarise the changed phase settings and the path written.
