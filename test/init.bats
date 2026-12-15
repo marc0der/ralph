@@ -254,6 +254,15 @@ load test_helper
     [[ "$output" != *"Created: .claude/skills/ralph-config/SKILL.md"* ]]
 }
 
+@test "init fails when the skill destination is a directory" {
+    mkdir -p .claude/skills/ralph-config/SKILL.md
+    run --separate-stderr "$RALPH" init
+    [[ "$status" -eq 1 ]]
+    [[ "$stderr" == *"Error: cannot create .claude/skills/ralph-config/SKILL.md"* ]]
+    [[ "$output" != *"Created: .claude/skills/ralph-config/SKILL.md"* ]]
+    [[ ! -e .claude/skills/ralph-config/SKILL.md/SKILL.md ]]
+}
+
 @test "init warns about a kept fallback copy when a native directory is selected" {
     mkdir .claude
     mkdir -p .agents/skills/ralph-config
