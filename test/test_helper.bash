@@ -40,6 +40,8 @@ setup() {
     echo "# Build prompt" > "$RALPH_CONFIG_DIR/prompts/build.md"
     echo "# Review prompt" > "$RALPH_CONFIG_DIR/prompts/review.md"
     echo "# Retro prompt" > "$RALPH_CONFIG_DIR/prompts/retro.md"
+    mkdir -p "$RALPH_CONFIG_DIR/skills/ralph-config"
+    echo "# Config skill stub" > "$RALPH_CONFIG_DIR/skills/ralph-config/SKILL.md"
 
     # A backend reached without a test mock is a test bug, not a real API call.
     # Built once per run, not per test: 4 files x 308 tests is measurable.
