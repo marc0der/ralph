@@ -313,7 +313,7 @@ Modes:
   review         Review the cycle's work in one pass and file findings as new plan items
   retro          Distil the cycle's learnings into .ralph/learnings.md
   auto           Run the whole lifecycle: archive, init, plan, build, review, fix, retro
-  init           Initialise workspace (PROGRESS.md, IMPLEMENTATION_PLAN.md, specs/)
+  init           Initialise workspace (PROGRESS.md, IMPLEMENTATION_PLAN.md, specs/) and seed the ralph-config skill
   clean          Delete IMPLEMENTATION_PLAN.md and PROGRESS.md
   archive        Move IMPLEMENTATION_PLAN.md and PROGRESS.md to .ralph/<timestamp>/
   metrics        Summarise a run's loop metrics (latest run, or a given run, phase folder or metrics.jsonl)
