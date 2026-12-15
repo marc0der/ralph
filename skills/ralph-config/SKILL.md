@@ -22,3 +22,13 @@ Prepare the per-phase `model` and `effort` settings in `./ralph.yaml` for the ne
 - Treat `IMPLEMENTATION_PLAN.md` as optional context. It never overrides the requested goal.
 - Read the referenced specs, the project instructions, the relevant code and tests, and the effective config. Answer repository questions by inspection.
 - Ask one focused question when goals compete, or when a missing or conflicting requirement changes the allocation. Never choose silently between plausible goals.
+
+## 2. Resolve the current settings
+
+- Resolve each of the five phases to an effective backend, `model` and `effort` before you recommend anything.
+- Read `./ralph.yaml` first, then `${RALPH_CONFIG_DIR:-$HOME/.config/ralph}/config.yaml`, then use the built-in settings.
+- Read the winning file whole. A phase inherits each missing key from `defaults`, key by key.
+- A phase with a different backend than `defaults` inherits no `model` or `effort`.
+- Read the built-in values from `BACKEND_PHASE_DEFAULTS` and `BACKEND_DEFAULT_MODEL` in the installed `ralph`.
+- The host agent does not decide the Ralph backend. Running inside pi does not make the Ralph backend pi.
+- When a phase resolves to `codex` or `copilot`, stop without a write. Explain that this skill tunes only `claude` and `pi`.
