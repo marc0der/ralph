@@ -202,6 +202,17 @@ With the `claude` backend, a phase that gets no `model` or `effort` from a flag 
 
 `skip_push` governs every repository the cycle moved, and the workspace. `defaults` takes only the keys whose phases read "all". `iterations` turns self-sizing off, so a section that sets it can't also set `headroom_pct` or `noop_patience`. Every run prints a run card to stderr naming the file, the section and the values it used.
 
+**The ralph-config skill.** Plain `ralph init` seeds the `ralph-config` skill, which [prepares the config for a goal](#preparing-the-config-for-a-goal). Init picks the destinations from the agent directories already at the workspace root:
+
+| Existing directories | Skill destinations |
+|----------------------|--------------------|
+| `.claude/` only      | `.claude/skills/ralph-config/SKILL.md` |
+| `.pi/` only          | `.pi/skills/ralph-config/SKILL.md` |
+| Both                 | Both of the above |
+| Neither              | `.agents/skills/ralph-config/SKILL.md` |
+
+Init creates the missing folders below a destination, never `.claude/` or `.pi/` itself. It gitignores only the three `ralph-config/` skill folders, not the agent directories or your other skills. A copy that already exists stays as it is, local edits included, and init still seeds a missing peer. If an `.agents/skills/ralph-config/` copy remains once `.claude/` or `.pi/` exists, init leaves it alone and warns that an agent may discover the skill twice. To refresh a copy after an upgrade, remove it and rerun `ralph init`. Whether the agent finds the skill depends on the agent: if it doesn't look in `.agents/skills/`, tell it to read `.agents/skills/ralph-config/SKILL.md`.
+
 **Commit style.** The build prompt asks for small [Conventional Commits](https://www.conventionalcommits.org/), with only the relevant files staged. The planner edits specs but commits nothing. When the plan run ends, Ralph commits the planner's spec changes as one `docs(specs)` commit per repository. The plan file, progress log and `.ralph/` are never committed. Edit `PROMPT_build.md` to change this.
 
 **Further reading:**
@@ -259,6 +270,7 @@ With the `claude` backend, a phase that gets no `model` or `effort` from a flag 
 | `CLAUDE.md`, `AGENTS.md` | Your project's rules for the agent. You own these |
 | `PROMPT_*.md`            | Optional project-local prompts |
 | `ralph.yaml`             | Optional project-local config file. Gitignored by `ralph init` |
+| `.claude/skills/ralph-config/`, `.pi/skills/ralph-config/`, `.agents/skills/ralph-config/` | Persistent local copies of the `ralph-config` skill, seeded by `ralph init` and gitignored. Not cycle output: `clean` and `archive` leave them |
 | `config.yaml`            | The central config file under `~/.config/ralph/`, written by `install.sh` |
 | `.ralph/`                | Archives, run logs in `logs/`, `auto` state, and `learnings.md` with its undo file `learnings.prev.md`. Gitignored by `ralph init` |
 
@@ -267,7 +279,7 @@ With the `claude` backend, a phase that gets no `model` or `effort` from a flag 
 | Variable           | Default           | Description |
 |--------------------|-------------------|-------------|
 | `RALPH_BIN_DIR`    | `~/.local/bin`    | Where `install.sh` puts the CLI |
-| `RALPH_CONFIG_DIR` | `~/.config/ralph` | Where prompts, templates, `config.yaml` and container config live |
+| `RALPH_CONFIG_DIR` | `~/.config/ralph` | Where prompts, templates, `config.yaml`, the `ralph-config` skill and container config live |
 
 ## Troubleshooting
 
