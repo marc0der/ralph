@@ -1,0 +1,21 @@
+# Project tuning for Ralph.
+defaults:
+  backend: claude
+  model: sonnet # shared baseline
+  effort: high
+  metrics: true
+  # extra_args: ["--verbose"]
+
+plan:
+  # model: opus
+  iterations: 2 # cap the planning loop
+
+build:
+  headroom_pct: 20
+  noop_patience: 3
+  # effort: xhigh
+
+review:
+  quiet: true
+
+# fix and retro inherit from defaults.

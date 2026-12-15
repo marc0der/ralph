@@ -1,0 +1,7 @@
+defaults:
+  backend: claude
+  model: sonnet
+
+retro:
+  backend: codex
+  model: gpt-5

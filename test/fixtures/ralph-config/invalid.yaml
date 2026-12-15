@@ -1,0 +1,5 @@
+defaults:
+  backend: claude
+  model: [sonnet
+build:
+  effort: high

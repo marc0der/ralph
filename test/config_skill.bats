@@ -220,3 +220,31 @@ SKILL="$BATS_TEST_DIRNAME/../skills/ralph-config/SKILL.md"
     grep -qF "On any failure, remove the temporary file and leave \`./ralph.yaml\` unchanged." "$SKILL"
     grep -qF 'Summarise the changed phase settings and the path written.' "$SKILL"
 }
+
+@test "fixture configs that ralph accepts load without error" {
+    require_yq_or_skip
+    local fixture
+    for fixture in existing mixed unsupported unsafe; do
+        run ralph_fn require_valid_config "$BATS_TEST_DIRNAME/fixtures/ralph-config/$fixture.yaml"
+        [[ "$status" -eq 0 ]] || { echo "$fixture: $output"; return 1; }
+    done
+}
+
+@test "fixture configs with bad YAML or an unknown key are rejected" {
+    require_yq_or_skip
+    run ralph_fn require_valid_config "$BATS_TEST_DIRNAME/fixtures/ralph-config/invalid.yaml"
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"is not valid YAML"* ]]
+    run ralph_fn require_valid_config "$BATS_TEST_DIRNAME/fixtures/ralph-config/schema-error.yaml"
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"build.max_tokens is not a known key."* ]]
+}
+
+@test "scenario guide has an entry for each evaluation scenario" {
+    local guide="$BATS_TEST_DIRNAME/fixtures/ralph-config/SCENARIOS.md"
+    [[ "$(grep -c '^## ' "$guide")" -eq 6 ]]
+    local fixture
+    for fixture in existing mixed unsupported unsafe invalid schema-error; do
+        grep -qF "$fixture.yaml" "$guide"
+    done
+}
