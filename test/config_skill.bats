@@ -37,6 +37,11 @@ SKILL="$BATS_TEST_DIRNAME/../skills/ralph-config/SKILL.md"
     grep -qF "Treat \`IMPLEMENTATION_PLAN.md\` as optional context. It never overrides the requested goal." "$SKILL"
 }
 
+@test "skill goal section reads the evidence and never chooses silently" {
+    grep -qF 'Read the referenced specs, the project instructions, the relevant code and tests, and the effective config.' "$SKILL"
+    grep -qF 'Never choose silently between plausible goals.' "$SKILL"
+}
+
 @test "install.sh copies the skill to the central config directory only" {
     mkdir -p "$TEST_DIR/home"
     HOME="$TEST_DIR/home" RALPH_BIN_DIR="$TEST_DIR/install-bin" run "$BATS_TEST_DIRNAME/../install.sh"
