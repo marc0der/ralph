@@ -36,3 +36,28 @@ SKILL="$BATS_TEST_DIRNAME/../skills/ralph-config/SKILL.md"
     grep -qF 'Ask one focused question when goals compete, or when a missing or conflicting requirement changes the allocation.' "$SKILL"
     grep -qF "Treat \`IMPLEMENTATION_PLAN.md\` as optional context. It never overrides the requested goal." "$SKILL"
 }
+
+@test "install.sh copies the skill to the central config directory only" {
+    mkdir -p "$TEST_DIR/home"
+    HOME="$TEST_DIR/home" RALPH_BIN_DIR="$TEST_DIR/install-bin" run "$BATS_TEST_DIRNAME/../install.sh"
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"Skills:     $RALPH_CONFIG_DIR/skills/"* ]]
+    cmp "$SKILL" "$RALPH_CONFIG_DIR/skills/ralph-config/SKILL.md"
+    [[ ! -e "$TEST_DIR/home/.config/ralph" ]]
+}
+
+@test "install.sh refreshes a stale installed skill" {
+    mkdir -p "$TEST_DIR/home" "$RALPH_CONFIG_DIR/skills/ralph-config"
+    echo "stale" > "$RALPH_CONFIG_DIR/skills/ralph-config/SKILL.md"
+    HOME="$TEST_DIR/home" RALPH_BIN_DIR="$TEST_DIR/install-bin" run "$BATS_TEST_DIRNAME/../install.sh"
+    [[ "$status" -eq 0 ]]
+    cmp "$SKILL" "$RALPH_CONFIG_DIR/skills/ralph-config/SKILL.md"
+}
+
+@test "install.sh leaves a project skill copy unchanged" {
+    mkdir -p "$TEST_DIR/home" .claude/skills/ralph-config
+    echo "local edit" > .claude/skills/ralph-config/SKILL.md
+    HOME="$TEST_DIR/home" RALPH_BIN_DIR="$TEST_DIR/install-bin" run "$BATS_TEST_DIRNAME/../install.sh"
+    [[ "$status" -eq 0 ]]
+    [[ "$(cat .claude/skills/ralph-config/SKILL.md)" == "local edit" ]]
+}
