@@ -159,6 +159,12 @@ load test_helper
     [[ "$(grep -cxF '.claude/' .gitignore)" -eq 0 ]]
     [[ "$(grep -cxF '.pi/' .gitignore)" -eq 0 ]]
     [[ "$(grep -cxF '.agents/' .gitignore)" -eq 0 ]]
+    local path
+    for path in .claude/settings.json .pi/settings.json \
+        .claude/skills/other/SKILL.md .pi/skills/other/SKILL.md .agents/skills/other/SKILL.md; do
+        run git check-ignore -q "$path"
+        [[ "$status" -eq 1 ]]
+    done
 }
 
 @test "init twice leaves one entry per ralph-config skill ignore" {
