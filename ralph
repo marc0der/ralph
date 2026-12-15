@@ -561,6 +561,11 @@ seed_config_skill() {
             echo "Created: $target"
         fi
     done
+
+    local fallback=.agents/skills/ralph-config/SKILL.md
+    if [[ "${agent_dirs[0]}" != .agents && -f "$fallback" ]]; then
+        echo "Warning: $fallback remains; an agent may discover ralph-config twice." >&2
+    fi
 }
 
 cmd_sandbox() {

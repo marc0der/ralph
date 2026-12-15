@@ -253,3 +253,22 @@ load test_helper
     [[ "$stderr" == *"Error: cannot create .claude/skills/ralph-config/SKILL.md"* ]]
     [[ "$output" != *"Created: .claude/skills/ralph-config/SKILL.md"* ]]
 }
+
+@test "init warns about a kept fallback copy when a native directory is selected" {
+    mkdir .claude
+    mkdir -p .agents/skills/ralph-config
+    echo "local edit" > .agents/skills/ralph-config/SKILL.md
+    run --separate-stderr "$RALPH" init
+    [[ "$status" -eq 0 ]]
+    cmp .claude/skills/ralph-config/SKILL.md "$RALPH_CONFIG_DIR/skills/ralph-config/SKILL.md"
+    [[ "$stderr" == *"Warning: .agents/skills/ralph-config/SKILL.md remains; an agent may discover ralph-config twice."* ]]
+    [[ "$(cat .agents/skills/ralph-config/SKILL.md)" == "local edit" ]]
+}
+
+@test "init prints no fallback warning when only the fallback copy exists" {
+    mkdir -p .agents/skills/ralph-config
+    echo "local edit" > .agents/skills/ralph-config/SKILL.md
+    run --separate-stderr "$RALPH" init
+    [[ "$status" -eq 0 ]]
+    [[ "$stderr" != *"discover ralph-config twice"* ]]
+}
