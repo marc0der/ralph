@@ -226,3 +226,30 @@ load test_helper
     [[ "$(cat .claude/skills/ralph-config/SKILL.md)" == "local edit" ]]
     cmp .pi/skills/ralph-config/SKILL.md "$RALPH_CONFIG_DIR/skills/ralph-config/SKILL.md"
 }
+
+@test "init fails naming the source when the installed skill is missing" {
+    rm "$RALPH_CONFIG_DIR/skills/ralph-config/SKILL.md"
+    run --separate-stderr "$RALPH" init
+    [[ "$status" -eq 1 ]]
+    [[ "$stderr" == *"Error: ralph-config skill not found at $RALPH_CONFIG_DIR/skills/ralph-config/SKILL.md"* ]]
+    [[ "$stderr" == *"Rerun the installer: ./install.sh"* ]]
+    [[ "$output" != *"Created: .agents/skills/ralph-config/SKILL.md"* ]]
+}
+
+@test "init skips an existing skill copy when the installed skill is missing" {
+    mkdir -p .claude/skills/ralph-config
+    echo "local edit" > .claude/skills/ralph-config/SKILL.md
+    rm "$RALPH_CONFIG_DIR/skills/ralph-config/SKILL.md"
+    run "$RALPH" init
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"Skipped: .claude/skills/ralph-config/SKILL.md already exists"* ]]
+}
+
+@test "init fails naming the destination when it cannot be created" {
+    mkdir .claude
+    echo "not a directory" > .claude/skills
+    run --separate-stderr "$RALPH" init
+    [[ "$status" -eq 1 ]]
+    [[ "$stderr" == *"Error: cannot create .claude/skills/ralph-config/SKILL.md"* ]]
+    [[ "$output" != *"Created: .claude/skills/ralph-config/SKILL.md"* ]]
+}

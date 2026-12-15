@@ -549,8 +549,15 @@ seed_config_skill() {
         if [[ -f "$target" ]]; then
             echo "Skipped: $target already exists"
         else
-            mkdir -p "${target%/*}"
-            cp "$source" "$target"
+            if [[ ! -f "$source" ]]; then
+                echo "Error: ralph-config skill not found at $source" >&2
+                echo "Rerun the installer: ./install.sh" >&2
+                exit 1
+            fi
+            if ! mkdir -p "${target%/*}" || ! cp "$source" "$target"; then
+                echo "Error: cannot create $target" >&2
+                exit 1
+            fi
             echo "Created: $target"
         fi
     done
