@@ -1,0 +1,24 @@
+---
+name: ralph-config
+description: Assess an upcoming goal and propose goal-based model and effort settings for each Ralph phase, then write them to ./ralph.yaml after approval.
+disable-model-invocation: true
+---
+
+# Ralph Config
+
+Prepare the per-phase `model` and `effort` settings in `./ralph.yaml` for the next Ralph goal.
+
+## Rules
+
+- The operator invokes this skill explicitly. Never start it on your own.
+- Invocation alone does not authorize an edit. Show a proposal and wait for explicit approval before any edit.
+- Never run a Ralph pass or `ralph auto`. The one exception is the `--dry-run` check of a proposed file.
+- Edit only `model` and `effort` under `plan`, `build`, `review`, `fix` and `retro` in `./ralph.yaml`.
+- Never change the central config, a comment, or any unrelated setting.
+
+## 1. Establish the goal
+
+- Accept goal text, one or more spec paths, or one clear goal already established in the conversation.
+- Treat `IMPLEMENTATION_PLAN.md` as optional context. It never overrides the requested goal.
+- Read the referenced specs, the project instructions, the relevant code and tests, and the effective config. Answer repository questions by inspection.
+- Ask one focused question when goals compete, or when a missing or conflicting requirement changes the allocation. Never choose silently between plausible goals.
