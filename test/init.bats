@@ -263,6 +263,15 @@ load test_helper
     [[ ! -e .claude/skills/ralph-config/SKILL.md/SKILL.md ]]
 }
 
+@test "init fails when a scaffold target is a directory" {
+    mkdir PROGRESS.md
+    run --separate-stderr "$RALPH" init
+    [[ "$status" -eq 1 ]]
+    [[ "$stderr" == *"Error: cannot create PROGRESS.md"* ]]
+    [[ "$output" != *"Created: PROGRESS.md"* ]]
+    [[ ! -e PROGRESS.md/PROGRESS.md ]]
+}
+
 @test "init warns about a kept fallback copy when a native directory is selected" {
     mkdir .claude
     mkdir -p .agents/skills/ralph-config

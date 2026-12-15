@@ -528,12 +528,19 @@ cmd_init() {
 scaffold() {
     local target="$1"
     local source="$2"
+    if [[ (-e "$target" || -L "$target") && ! -f "$target" ]]; then
+        echo "Error: cannot create $target" >&2
+        exit 1
+    fi
     if [[ -f "$target" ]]; then
         echo "Skipped: $target already exists"
-    else
-        cp "$source" "$target"
-        echo "Created: $target"
+        return
     fi
+    if ! mkdir -p "$(dirname "$target")" || ! cp "$source" "$target"; then
+        echo "Error: cannot create $target" >&2
+        exit 1
+    fi
+    echo "Created: $target"
 }
 
 seed_config_skill() {
@@ -546,24 +553,12 @@ seed_config_skill() {
     local dir target
     for dir in "${agent_dirs[@]}"; do
         target="$dir/skills/ralph-config/SKILL.md"
-        if [[ (-e "$target" || -L "$target") && ! -f "$target" ]]; then
-            echo "Error: cannot create $target" >&2
+        if [[ ! -f "$target" && ! -f "$source" ]]; then
+            echo "Error: ralph-config skill not found at $source" >&2
+            echo "Rerun the installer: ./install.sh" >&2
             exit 1
         fi
-        if [[ -f "$target" ]]; then
-            echo "Skipped: $target already exists"
-        else
-            if [[ ! -f "$source" ]]; then
-                echo "Error: ralph-config skill not found at $source" >&2
-                echo "Rerun the installer: ./install.sh" >&2
-                exit 1
-            fi
-            if ! mkdir -p "${target%/*}" || ! cp "$source" "$target"; then
-                echo "Error: cannot create $target" >&2
-                exit 1
-            fi
-            echo "Created: $target"
-        fi
+        scaffold "$target" "$source"
     done
 
     local fallback=.agents/skills/ralph-config/SKILL.md
