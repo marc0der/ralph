@@ -201,7 +201,7 @@ With the `claude` backend, a phase that gets no `model` or `effort` from a flag 
 | `auto`              | Run the whole lifecycle unattended: archive, init, plan, build, review, fix, retro. Requires `-g`; refuses to run outside a container |
 | `sandbox`           | Enter this project's devcontainer. `--rebuild` rebuilds the image |
 | `sandbox clean`     | Remove this project's devcontainer |
-| `init`              | Create `IMPLEMENTATION_PLAN.md`, `PROGRESS.md` and `specs/`. `--prompts` also copies the prompts, `--config` copies the config file to `ralph.yaml` |
+| `init`              | Create `IMPLEMENTATION_PLAN.md`, `PROGRESS.md` and `specs/`, and seed the `ralph-config` skill. `--prompts` also copies the prompts, `--config` copies the config file to `ralph.yaml` |
 | `archive`           | Move the plan and progress log to `.ralph/<timestamp>/` |
 | `clean`             | Delete the plan and progress log |
 | `metrics`           | Summarise the latest run under `.ralph/logs/`, or a given run, phase folder or `metrics.jsonl` |

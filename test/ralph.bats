@@ -55,6 +55,13 @@ load test_helper
     [[ "$output" == *"  ralph retro"$'\n'* ]]
 }
 
+@test "ralph --help states that plain init seeds the ralph-config skill" {
+    run "$RALPH" --help
+    [[ "$status" -eq 0 ]]
+    # Spec (031-goal-config-skill.md section 4): the init line names the skill.
+    echo "$output" | grep -E '^  init ' | grep -qF "ralph-config"
+}
+
 @test "ralph --help states plan's iteration default and that review and retro reject -n" {
     run "$RALPH" --help
     [[ "$status" -eq 0 ]]
