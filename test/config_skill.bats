@@ -136,6 +136,13 @@ SKILL="$BATS_TEST_DIRNAME/../skills/ralph-config/SKILL.md"
     grep -qF "For \`pi\`, allow the efforts \`off\`, \`minimal\`, \`low\`, \`medium\`, \`high\` and \`xhigh\`. Never write \`max\`. Check the \`thinking\` column for the model." "$SKILL"
 }
 
+@test "skill model section states the limits of the pi effort evidence" {
+    grep -qF "The \`thinking\` column shows only \`yes\` or \`no\`." "$SKILL"
+    grep -qF "It does not prove support for a level such as \`xhigh\`." "$SKILL"
+    grep -qF "Exit 0 from the \`--dry-run\` check proves only that Ralph accepts the level name." "$SKILL"
+    grep -qF 'An unconfirmed level is a doubt the operator resolves or accepts.' "$SKILL"
+}
+
 @test "skill model section keeps the pi provider and asks on unclear tiers" {
     grep -qF "Keep the provider of each \`pi\` phase. Ask the operator when a provider or the stronger and cheaper tiers are unclear." "$SKILL"
 }

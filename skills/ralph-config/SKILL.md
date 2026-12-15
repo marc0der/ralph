@@ -68,6 +68,7 @@ Prepare the per-phase `model` and `effort` settings in `./ralph.yaml` for the ne
 - For `claude`, use `opus`, `sonnet` or another supported Claude model ID. Accepted efforts vary by model.
 - For `pi`, list the local models with `pi --list-models`. Write each model as a `provider/model` ID.
 - For `pi`, allow the efforts `off`, `minimal`, `low`, `medium`, `high` and `xhigh`. Never write `max`. Check the `thinking` column for the model.
+- The `thinking` column shows only `yes` or `no`. It does not prove support for a level such as `xhigh`. Exit 0 from the `--dry-run` check proves only that Ralph accepts the level name. An unconfirmed level is a doubt the operator resolves or accepts.
 - Keep the provider of each `pi` phase. Ask the operator when a provider or the stronger and cheaper tiers are unclear.
 - Never invent a model ID. Never write a known-incompatible model and effort pair.
 - Never run a `pi auth` command, read a credential, or make a paid probe call.
