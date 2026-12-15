@@ -78,3 +78,41 @@ SKILL="$BATS_TEST_DIRNAME/../skills/ralph-config/SKILL.md"
 @test "skill settings section stops on codex and copilot phases" {
     grep -qF "When a phase resolves to \`codex\` or \`copilot\`, stop without a write. Explain that this skill tunes only \`claude\` and \`pi\`." "$SKILL"
 }
+
+@test "skill assessment section assigns a band from inspected evidence" {
+    grep -qF '## 3. Assess complexity' "$SKILL"
+    grep -qF 'Inspect the goal, the specs, the project instructions, the code and the tests. Ask nothing they answer.' "$SKILL"
+    grep -qF "Assign overall complexity \`low\`, \`medium\` or \`high\`. Cite evidence from the goal and the repository." "$SKILL"
+}
+
+@test "skill assessment section lists the four factor groups" {
+    grep -qF 'Weigh requirement ambiguity and open design decisions.' "$SKILL"
+    grep -qF 'Weigh the breadth of the change, coupling between components, and external integrations.' "$SKILL"
+    grep -qF 'Weigh failure impact, including security, data loss and compatibility risks.' "$SKILL"
+    grep -qF 'Weigh available tests, ease of verification, and unfamiliar implementation areas.' "$SKILL"
+}
+
+@test "skill assessment section sets no band by length and separates three risks" {
+    grep -qF 'Length alone sets no band. A short spec is not low complexity by itself. A long spec is not high complexity by itself.' "$SKILL"
+    grep -qF 'Separate implementation difficulty, planning uncertainty and review risk. Each can differ from the overall band.' "$SKILL"
+}
+
+@test "skill allocation section orders phases from stronger to economical" {
+    grep -qF '## 4. Allocate models and effort' "$SKILL"
+    grep -qF "Give \`plan\` and \`review\` the stronger settings. Stronger planning reduces downstream uncertainty. Review protects the quality gate." "$SKILL"
+    grep -qF "Give \`build\` a cheaper setting that exploits the plan." "$SKILL"
+    grep -qF "Give \`fix\` settings above \`build\`. Fix must close the findings reliably." "$SKILL"
+    grep -qF "Give \`retro\` an economical setting." "$SKILL"
+    grep -qF 'Plan and review need not share the same effort.' "$SKILL"
+}
+
+@test "skill allocation section requires a reason per exception and counts build passes" {
+    grep -qF 'State a goal-specific reason for every exception. A risky build can justify a stronger model. A trivial goal can justify one model for all phases.' "$SKILL"
+    grep -qF 'Count repeated build passes in the cost of a build setting.' "$SKILL"
+}
+
+@test "skill allocation section forbids tables, cost figures and guarantees" {
+    grep -qF 'Never use a preset table, a cost figure, a numerical token saving or a total run cost without evidence.' "$SKILL"
+    grep -qF 'Never treat effort labels as a portable measure of intelligence or cost across models and providers.' "$SKILL"
+    grep -qF 'Never promise that higher effort guarantees a better outcome.' "$SKILL"
+}
