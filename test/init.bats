@@ -217,6 +217,16 @@ load test_helper
     [[ "$(cat .claude/skills/ralph-config/SKILL.md)" == "local edit" ]]
 }
 
+@test "init keeps an edited skill copy older than the installed skill" {
+    mkdir -p .claude/skills/ralph-config
+    echo "local edit" > .claude/skills/ralph-config/SKILL.md
+    touch -t 200001010000 .claude/skills/ralph-config/SKILL.md
+    run "$RALPH" init
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"Skipped: .claude/skills/ralph-config/SKILL.md already exists"* ]]
+    [[ "$(cat .claude/skills/ralph-config/SKILL.md)" == "local edit" ]]
+}
+
 @test "init seeds a missing peer beside an edited copy" {
     mkdir .claude .pi
     mkdir -p .claude/skills/ralph-config
@@ -263,6 +273,16 @@ load test_helper
     [[ ! -e .claude/skills/ralph-config/SKILL.md/SKILL.md ]]
 }
 
+@test "init fails when the skill directory is not writable" {
+    [[ "$(id -u)" -ne 0 ]] || skip "root writes into a directory at mode 555"
+    mkdir -p .claude/skills/ralph-config
+    chmod 555 .claude/skills/ralph-config
+    run --separate-stderr "$RALPH" init
+    [[ "$status" -eq 1 ]]
+    [[ "$stderr" == *"Error: cannot create .claude/skills/ralph-config/SKILL.md"* ]]
+    [[ "$output" != *"Created: .claude/skills/ralph-config/SKILL.md"* ]]
+}
+
 @test "init fails when a scaffold target is a directory" {
     mkdir PROGRESS.md
     run --separate-stderr "$RALPH" init
@@ -279,6 +299,17 @@ load test_helper
     run --separate-stderr "$RALPH" init
     [[ "$status" -eq 0 ]]
     cmp .claude/skills/ralph-config/SKILL.md "$RALPH_CONFIG_DIR/skills/ralph-config/SKILL.md"
+    [[ "$stderr" == *"Warning: .agents/skills/ralph-config/SKILL.md remains; an agent may discover ralph-config twice."* ]]
+    [[ "$(cat .agents/skills/ralph-config/SKILL.md)" == "local edit" ]]
+}
+
+@test "init warns about a kept fallback copy when .pi is selected" {
+    mkdir .pi
+    mkdir -p .agents/skills/ralph-config
+    echo "local edit" > .agents/skills/ralph-config/SKILL.md
+    run --separate-stderr "$RALPH" init
+    [[ "$status" -eq 0 ]]
+    cmp .pi/skills/ralph-config/SKILL.md "$RALPH_CONFIG_DIR/skills/ralph-config/SKILL.md"
     [[ "$stderr" == *"Warning: .agents/skills/ralph-config/SKILL.md remains; an agent may discover ralph-config twice."* ]]
     [[ "$(cat .agents/skills/ralph-config/SKILL.md)" == "local edit" ]]
 }
