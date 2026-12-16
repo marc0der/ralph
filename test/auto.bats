@@ -51,6 +51,17 @@ seed_phase4_queue() {
     git add -A -- .; git commit -q -m seed
 }
 
+# Seed a phase 6 resume over a shipped item and one open item, with the cycle base review left.
+seed_phase6_queue() {
+    create_committing_backend
+    seed_resume_state 6
+    seed_shipped_item
+    seed_items 1
+    seed_progress_entry
+    git add -A -- .; git commit -q -m seed
+    seed_cycle_base
+}
+
 # After a resume over an idle build: phase 4 failed on patience and nothing after it ran.
 expect_phase4_stalled() {
     [[ "$status" -eq 1 ]]
@@ -418,6 +429,36 @@ MOCK
     MOCK_NO_COMMIT=1 MOCK_REVIEW_NOOP=1 run_auto --resume --skip-push --no-metrics
     expect_phase4_repaired
     [[ ! -d .ralph/logs ]]
+}
+
+@test "a resumed phase 6 that makes no progress fails, and a repaired resume fixes without a second review" {
+    seed_phase6_queue
+    MOCK_BUILD_IDLE=1 run_auto --resume --skip-push --no-metrics
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"6 fix       failed — exit 1"* ]]
+    [[ "$output" == *"7 retro     not reached"* ]]
+    grep -q '^phase=6$' .ralph/auto-state
+
+    MOCK_NO_COMMIT=1 run_auto --resume --skip-push --no-metrics
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"5 review    skipped — resumed at phase 6"* ]]
+    [[ "$output" == *"6 fix       ran"* ]]
+    [[ "$output" == *"7 retro     ran"* ]]
+    [[ "$(grep -c 'Mock build' PROGRESS.md)" -eq 1 ]]
+    [[ "$(<IMPLEMENTATION_PLAN.md)" != *"mock-review-finding"* ]]
+    [[ ! -f .ralph/auto-state ]]
+}
+
+@test "phase 5 over an open item and no shipped item never recommends ralph build" {
+    create_committing_backend
+    seed_resume_state 5
+    seed_items 1
+    git add -A -- .; git commit -q -m seed
+    run_auto --resume --skip-push --no-metrics
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"5 review    refused — 1 open items remain"* ]]
+    [[ "$output" == *"6 fix       not reached"* ]]
+    [[ "$output" != *"ralph build"* ]]
 }
 
 @test "phase 6 runs ralph fix, which reads the fix section" {
@@ -1190,6 +1231,30 @@ MOCK
     local json="${runs[0]}auto.json"
     jq -e '.phases[6] | .state == "failed — exit 1" and .exit == 1 and (.started | type == "string") and (.ended | type == "string")' "$json"
     jq -e '[.phases[:6][].exit] | all(. == 0)' "$json"
+}
+
+@test "auto.json and the run folder keep a failed idle build, and the resume appends to them" {
+    create_committing_backend
+    MOCK_BUILD_IDLE=1 run_auto --skip-push
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"4 build     failed — exit 1"* ]]
+    [[ "$output" == *"5 review    not reached"* ]]
+    [[ "$output" == *"6 fix       not reached"* ]]
+    [[ "$output" == *"7 retro     not reached"* ]]
+
+    local -a runs=(.ralph/logs/*/)
+    local run="${runs[0]}"
+    local json="${run}auto.json"
+    jq -e '.phases[3] | .name == "build" and .state == "failed — exit 1" and .exit == 1' "$json"
+    [[ "$(jq -r '[.phases[4:][].state] | unique | join(",")' "$json")" == "not reached" ]]
+    [[ "$(wc -l < "${run}build/metrics.jsonl")" -eq 2 ]]
+
+    MOCK_NO_COMMIT=1 run_auto --resume --skip-push
+    [[ "$status" -eq 0 ]]
+    local -a after=(.ralph/logs/*/)
+    [[ "${#after[@]}" -eq 1 && "${after[0]}" == "$run" ]]
+    [[ -f "${run}build/iter-003.stream.jsonl" ]]
+    jq -e '.phases[3] | .state == "ran" and .exit == 0' "$json"
 }
 
 @test "auto.json records an interrupted phase with exit 130" {
