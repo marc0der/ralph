@@ -3569,11 +3569,8 @@ cmd_auto() {
         phase_ended[phase_num]=$(utc_now)
         phase_exit[phase_num]=$child_exit
         if [[ $child_exit -ne 0 ]]; then
-            phase_state[phase_num]="failed — exit $child_exit"
-            write_auto_state "$phase_num" "$phase" "$child_exit" "${run_dir:-$recorded_run}"
             echo "Re-run: $(auto_resume_command)" >&2
-            auto_report
-            exit 1
+            fail_phase "failed — exit $child_exit" "$child_exit"
         fi
 
         # A child that exits 0 over open items must not authorize the next phase.
