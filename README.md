@@ -201,7 +201,7 @@ With the `claude` backend, a phase that gets no `model` or `effort` from a flag 
 | `fix`    | `opus`   | `high`   |
 | `retro`  | `sonnet` | `high`   |
 
-`skip_push` governs every repository the cycle moved, and the workspace. `defaults` takes only the keys whose phases read "all". `iterations` turns self-sizing off, so a section that sets it can't also set `headroom_pct` or `noop_patience`. Every run prints a run card to stderr naming the file, the section and the values it used.
+`skip_push` governs every repository the cycle moved, and the workspace. `defaults` takes only the keys whose phases read "all". `iterations` turns self-sizing off, so a section that sets it can't also set `headroom_pct` or `noop_patience`. `iterations` is a maximum and keeps the stop on an empty queue. `noop_patience` counts consecutive iterations without repository movement or item resolution. Every run prints a run card to stderr naming the file, the section and the values it used.
 
 **The ralph-config skill.** Plain `ralph init` seeds the `ralph-config` skill, which [prepares the config for a goal](#preparing-the-config-for-a-goal). Init picks the destinations from the agent directories already at the workspace root:
 
