@@ -3329,6 +3329,14 @@ cmd_auto() {
         [[ -n $auto_resume_notice ]] && echo "$auto_resume_notice" >&2
         return 0
     }
+    auto_resume_command() {
+        local command
+        printf -v command '%q auto --resume -g %q' "$RALPH_SELF" "$goal"
+        if $force; then
+            command+=" --force"
+        fi
+        printf '%s\n' "$command"
+    }
     # Interrupt (§5). Ctrl-C reaches the whole process group, so the child exits
     # 130 under its own trap and auto records the phase in flight, prints the
     # report and exits 130. A signal to auto alone defers until the child
@@ -3484,7 +3492,7 @@ cmd_auto() {
                     phase_state[phase_num]="refused — specs/ has uncommitted changes"
                     write_auto_state "$phase_num" "$phase" 1 "${run_dir:-$recorded_run}"
                     echo "Error: specs/ has uncommitted changes in $dirty_repo." >&2
-                    echo "Commit or stash them, then run 'ralph auto --resume'." >&2
+                    echo "Commit or stash them, then run: $(auto_resume_command)" >&2
                     auto_report
                     exit 1
                 fi
@@ -3493,7 +3501,7 @@ cmd_auto() {
                     phase_state[phase_num]="refused — detached HEAD"
                     write_auto_state "$phase_num" "$phase" 1 "${run_dir:-$recorded_run}"
                     echo "Error: $detached_repo is on a detached HEAD." >&2
-                    echo "Check out a branch, then run 'ralph auto --resume'." >&2
+                    echo "Check out a branch, then run: $(auto_resume_command)" >&2
                     auto_report
                     exit 1
                 fi ;;
@@ -3531,7 +3539,7 @@ cmd_auto() {
         if [[ $child_exit -ne 0 ]]; then
             phase_state[phase_num]="failed — exit $child_exit"
             write_auto_state "$phase_num" "$phase" "$child_exit" "${run_dir:-$recorded_run}"
-            echo "Re-run: $RALPH_SELF auto --resume" >&2
+            echo "Re-run: $(auto_resume_command)" >&2
             auto_report
             exit 1
         fi
