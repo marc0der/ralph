@@ -417,3 +417,72 @@ tick_iterations() {
     # shellcheck disable=SC2154  # set by bats `run --separate-stderr`, not by this script
     [[ "$stderr" == *"Error: fix emptied its queue but removed 1 open items unresolved."* ]]
 }
+
+# --- Edits that are not progress ---
+
+# Run build over five open items; passes 1 and 2 run the snippets $1 and $2.
+build_over_edits() {
+    "$RALPH" init
+    seed_items 5
+    create_scripted_backend
+    on_iteration 1 "$1"
+    on_iteration 2 "$2"
+    PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --skip-push
+}
+
+@test "progress-log prose does not count as progress" {
+    build_over_edits "echo 'Prose one' >> PROGRESS.md" "echo 'Prose two' >> PROGRESS.md"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"Completed 2 iterations"* ]]
+    [[ "$output" == *"no progress for 2 consecutive iterations"* ]]
+    [[ "$output" == *"stopped with 5 open items"* ]]
+    grep -qF 'Prose two' PROGRESS.md
+}
+
+@test "an appended open item does not count as progress" {
+    build_over_edits "echo '- [ ] **Added one**' >> IMPLEMENTATION_PLAN.md" \
+        "echo '- [ ] **Added two**' >> IMPLEMENTATION_PLAN.md"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"Completed 2 iterations"* ]]
+    [[ "$output" == *"no progress for 2 consecutive iterations"* ]]
+    [[ "$output" == *"stopped with 7 open items"* ]]
+}
+
+@test "an appended pre-ticked item does not count as progress" {
+    build_over_edits "echo '- [x] **Pre-ticked one**' >> IMPLEMENTATION_PLAN.md" \
+        "echo '- [x] **Pre-ticked two**' >> IMPLEMENTATION_PLAN.md"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"Completed 2 iterations"* ]]
+    [[ "$output" == *"no progress for 2 consecutive iterations"* ]]
+    [[ "$output" == *"stopped with 5 open items"* ]]
+    grep -qF 'Pre-ticked two' IMPLEMENTATION_PLAN.md
+}
+
+@test "deleting an open item does not count as progress" {
+    build_over_edits "sed -i.bak '/Task 1/d' IMPLEMENTATION_PLAN.md; rm -f IMPLEMENTATION_PLAN.md.bak" \
+        "sed -i.bak '/Task 2/d' IMPLEMENTATION_PLAN.md; rm -f IMPLEMENTATION_PLAN.md.bak"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"Completed 2 iterations"* ]]
+    [[ "$output" == *"no progress for 2 consecutive iterations"* ]]
+    [[ "$output" == *"stopped with 3 open items"* ]]
+    [[ "$(<IMPLEMENTATION_PLAN.md)" != *"Task 2"* ]]
+}
+
+@test "an untracked file does not count as progress" {
+    build_over_edits "echo one > untracked-one.txt" "echo two > untracked-two.txt"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"Completed 2 iterations"* ]]
+    [[ "$output" == *"no progress for 2 consecutive iterations"* ]]
+    [[ "$output" == *"stopped with 5 open items"* ]]
+    [[ -f untracked-two.txt ]]
+}
+
+@test "changing an open item's title does not count as progress" {
+    build_over_edits "sed -i.bak 's/Task 1/Task 1 reworded/' IMPLEMENTATION_PLAN.md; rm -f IMPLEMENTATION_PLAN.md.bak" \
+        "sed -i.bak 's/Task 2/Task 2 reworded/' IMPLEMENTATION_PLAN.md; rm -f IMPLEMENTATION_PLAN.md.bak"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"Completed 2 iterations"* ]]
+    [[ "$output" == *"no progress for 2 consecutive iterations"* ]]
+    [[ "$output" == *"stopped with 5 open items"* ]]
+    grep -qF 'Task 2 reworded' IMPLEMENTATION_PLAN.md
+}
