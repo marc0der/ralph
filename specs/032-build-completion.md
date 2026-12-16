@@ -202,8 +202,9 @@ PROGRESS.md vanishes mid-run' changes to expect phase 4 failed.
 The existing child-failure state format and lifecycle exit codes remain. Every message that tells
 the operator to resume (the child-failure `Re-run:` line, the phase 3 refusals and the phase 5
 failure) prints a runnable command: `ralph auto --resume -g` followed by the run's goal,
-shell-quoted, plus `--force` when the run used it. A fresh non-resume run retains its existing
-archive/init semantics.
+shell-quoted, plus `--force` when the run used it. The command names the script by the absolute
+path `auto` runs its phases with, as the existing `Re-run:` line does, so it runs whether or not
+`ralph` is on `PATH`. A fresh non-resume run retains its existing archive/init semantics.
 
 ### 3.4. Metrics and lifecycle reports
 
