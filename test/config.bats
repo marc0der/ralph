@@ -552,7 +552,7 @@ run_retro_with_config() {
     [[ "$status" -eq 0 ]]
     [[ "$(card_row iterations "$stderr" build)" == "iterations: 3 "* ]]
     [[ "$output" == *"── 3/3 ── "* ]]
-    [[ "$output" != *"No changes detected"* ]]
+    [[ "$output" != *"no progress for"* ]]
     [[ "$(card_row iterations "$stderr" build)" == "iterations: 3 headroom: 20% patience: 2 "* ]]
 }
 
@@ -598,8 +598,8 @@ run_retro_with_config() {
     create_streaming_backend
     printf 'build:\n  noop_patience: 3\n' > ralph.yaml
     PATH="$TEST_DIR/bin:$PATH" run --separate-stderr "$RALPH" build --skip-push --no-metrics
-    [[ "$status" -eq 0 ]]
-    [[ "$output" == *"No changes detected for 3 consecutive iterations — exiting early."* ]]
+    [[ "$status" -eq 1 ]]
+    [[ "$stderr" == *"no progress for 3 consecutive iterations"* ]]
     [[ "$output" == *"── 3/6 ── "* ]]
     [[ "$output" != *"── 4/6 ── "* ]]
     [[ "$(card_row iterations "$stderr" build)" == *"patience: 3 push: off" ]]
