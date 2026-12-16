@@ -3552,6 +3552,18 @@ cmd_auto() {
             auto_report
             exit 1
         fi
+
+        # A child that exits 0 over open items must not authorize the next phase.
+        if [[ $phase_num -eq 4 || $phase_num -eq 6 ]]; then
+            require_phase_artifacts
+            if have_open_items; then
+                local open_left
+                open_left=$(count_plan_items '^- \[ \]')
+                echo "Error: $phase exited 0 with $open_left open items left." >&2
+                echo "Re-run: $(auto_resume_command)" >&2
+                fail_phase "failed — $open_left open items remain" "$child_exit"
+            fi
+        fi
         phase_state[phase_num]="ran"
 
         # Phase 2 asserts what init was supposed to scaffold. cmd_init exits 0
