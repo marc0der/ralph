@@ -226,6 +226,50 @@ output_line_after() {
     [[ "$output" == *"4 build     failed — exit 1"* ]]
 }
 
+@test "phase 4 fails, not skips, when PROGRESS.md is gone before build" {
+    create_committing_backend
+    MOCK_RM_PROGRESS=plan PATH="$TEST_DIR/bin:$PATH" DEVCONTAINER=true run "$RALPH" auto --skip-push --no-metrics -g "the goal"
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"Error: PROGRESS.md is missing at phase 4 build."* ]]
+    [[ "$(output_line_after 'Restore it, then run: ')" == *" auto --resume -g the\\ goal" ]]
+    [[ "$output" == *"3 plan      ran"* ]]
+    [[ "$output" == *"4 build     failed — PROGRESS.md is missing"* ]]
+    [[ "$output" == *"5 review    not reached"* ]]
+    [[ ! -f mock-build-output.txt ]]
+    grep -q '^phase=4$' .ralph/auto-state
+    grep -q '^child_exit=1$' .ralph/auto-state
+}
+
+@test "phase 4 fails, not skips, when IMPLEMENTATION_PLAN.md is gone before build" {
+    create_committing_backend
+    mv "$TEST_DIR/bin/claude" "$TEST_DIR/bin/claude.real"
+    cat > "$TEST_DIR/bin/claude" <<MOCK
+#!/usr/bin/env bash
+prompt=\$(cat)
+echo "\$prompt" | "$TEST_DIR/bin/claude.real" "\$@"
+echo "\$prompt" | grep -qi 'plan prompt' && rm -f IMPLEMENTATION_PLAN.md
+exit 0
+MOCK
+    chmod +x "$TEST_DIR/bin/claude"
+    PATH="$TEST_DIR/bin:$PATH" DEVCONTAINER=true run "$RALPH" auto --skip-push --no-metrics -g "the goal"
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"Error: IMPLEMENTATION_PLAN.md is missing at phase 4 build."* ]]
+    [[ "$output" == *"4 build     failed — IMPLEMENTATION_PLAN.md is missing"* ]]
+    grep -q '^phase=4$' .ralph/auto-state
+}
+
+@test "phase 6 fails, not skips, when PROGRESS.md is gone before fix" {
+    create_committing_backend
+    MOCK_RM_PROGRESS=review PATH="$TEST_DIR/bin:$PATH" DEVCONTAINER=true run "$RALPH" auto --skip-push --no-metrics -g "the goal"
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"Error: PROGRESS.md is missing at phase 6 fix."* ]]
+    [[ "$output" == *"5 review    ran"* ]]
+    [[ "$output" == *"6 fix       failed — PROGRESS.md is missing"* ]]
+    [[ "$output" == *"7 retro     not reached"* ]]
+    grep -q '^phase=6$' .ralph/auto-state
+    grep -q '^child_exit=1$' .ralph/auto-state
+}
+
 @test "phase 6 runs ralph fix, which reads the fix section" {
     require_yq_or_skip
     create_committing_backend
