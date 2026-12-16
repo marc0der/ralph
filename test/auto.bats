@@ -234,13 +234,14 @@ expect_phase4_repaired() {
     create_committing_backend
     seed_resume_state 5
     printf -- '- [x] **shipped**\n  Spec: specs/mock.md item 1\n' >> IMPLEMENTATION_PLAN.md
-    echo "- [ ] **open**" >> IMPLEMENTATION_PLAN.md
+    seed_items 2
     git add -A -- .; git commit -q -m seed
     run_auto --resume --skip-push --no-metrics
     [[ "$status" -eq 1 ]]
-    [[ "$output" == *"Error: review found 1 open items: findings or un-ticks left by the failed review pass."* ]]
+    [[ "$output" == *"Error: review found 2 open items: findings or un-ticks left by the failed review pass."* ]]
+    [[ "$output" == *"Remove them or restore IMPLEMENTATION_PLAN.md, then rerun review once with: "* ]]
     [[ "$(output_line_after 'rerun review once with: ')" == *" auto --resume -g the\\ goal" ]]
-    [[ "$output" == *"5 review    refused — 1 open items remain"* ]]
+    [[ "$output" == *"5 review    refused — 2 open items remain"* ]]
     [[ "$output" == *"6 fix       not reached"* ]]
     [[ "$(<IMPLEMENTATION_PLAN.md)" != *"mock-review-finding"* ]]
     grep -q '^phase=5$' .ralph/auto-state
@@ -383,6 +384,30 @@ MOCK
     [[ "$output" == *"4 build     failed — PROGRESS.md is missing"* ]]
     [[ "$output" != *"open items left"* ]]
     grep -q '^phase=4$' .ralph/auto-state
+}
+
+@test "phase 4 names the count when the build child exits 0 with two open items left" {
+    write_stub_ralph
+    seed_resume_state 4
+    seed_items 2
+    resume_auto_over_stub
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"Error: build exited 0 with 2 open items left."* ]]
+    [[ "$output" == *"4 build     failed — 2 open items remain"* ]]
+    grep -q '^phase=4$' .ralph/auto-state
+}
+
+@test "phase 6 fails on a missing artifact after the fix child resolves its queue" {
+    write_stub_ralph $'tick-open-item\nrm -f PROGRESS.md'
+    seed_resume_state 6
+    seed_shipped_item
+    seed_open_item
+    resume_auto_over_stub
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"Error: PROGRESS.md is missing at phase 6 fix."* ]]
+    [[ "$output" == *"6 fix       failed — PROGRESS.md is missing"* ]]
+    [[ "$output" == *"7 retro     not reached"* ]]
+    grep -q '^phase=6$' .ralph/auto-state
 }
 
 @test "phase 4 passes when the build child exits 0 over a resolved queue" {
