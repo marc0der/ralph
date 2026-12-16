@@ -361,3 +361,59 @@ tick_iterations() {
     [[ "$output" == *"Push failed:"* ]]
     [[ "$output" != *"Queue resolved"* ]]
 }
+
+# --- An empty queue must come from resolution, not removal ---
+
+@test "a pass that deletes the only open item fails and names the removal" {
+    "$RALPH" init
+    seed_items 1
+    create_scripted_backend
+    on_iteration 1 "sed -i.bak '/Task 1/d' IMPLEMENTATION_PLAN.md; rm -f IMPLEMENTATION_PLAN.md.bak"
+
+    PATH="$TEST_DIR/bin:$PATH" run --separate-stderr "$RALPH" build --skip-push
+    [ "$status" -eq 1 ]
+    [[ "$(<"$TEST_DIR/call_count")" == "1" ]]
+    # shellcheck disable=SC2154  # set by bats `run --separate-stderr`, not by this script
+    [[ "$stderr" == *"Error: build emptied its queue but removed 1 open items unresolved."* ]]
+    [[ "$output" != *"Queue resolved"* ]]
+    [[ "$output" == *"Metrics recorded:"* ]]
+}
+
+@test "a pass that renames the only open item and ticks it fails" {
+    "$RALPH" init
+    seed_items 1
+    create_scripted_backend
+    on_iteration 1 "sed -i.bak 's/^- \\[ \\] \\*\\*Task 1\\*\\*/- [x] **Task renamed**/' IMPLEMENTATION_PLAN.md; rm -f IMPLEMENTATION_PLAN.md.bak"
+
+    PATH="$TEST_DIR/bin:$PATH" run --separate-stderr "$RALPH" build --skip-push
+    [ "$status" -eq 1 ]
+    # shellcheck disable=SC2154  # set by bats `run --separate-stderr`, not by this script
+    [[ "$stderr" == *"removed 1 open items unresolved"* ]]
+    [[ "$output" != *"Queue resolved"* ]]
+}
+
+@test "one [x] and one [~] resolution empty the queue without a removal error" {
+    "$RALPH" init
+    seed_items 2
+    create_scripted_backend
+    on_iteration 1 "tick-open-item"
+    on_iteration 2 "tick-open-item '~'"
+
+    PATH="$TEST_DIR/bin:$PATH" run --separate-stderr "$RALPH" build --skip-push
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"1 items remain blocked or superseded"* ]]
+    # shellcheck disable=SC2154  # set by bats `run --separate-stderr`, not by this script
+    [[ "$stderr" != *"unresolved"* ]]
+}
+
+@test "a removal error in fix names the fix phase" {
+    "$RALPH" init
+    seed_items 1
+    create_scripted_backend
+    on_iteration 1 "sed -i.bak '/Task 1/d' IMPLEMENTATION_PLAN.md; rm -f IMPLEMENTATION_PLAN.md.bak"
+
+    PATH="$TEST_DIR/bin:$PATH" run --separate-stderr "$RALPH" fix --skip-push
+    [ "$status" -eq 1 ]
+    # shellcheck disable=SC2154  # set by bats `run --separate-stderr`, not by this script
+    [[ "$stderr" == *"Error: fix emptied its queue but removed 1 open items unresolved."* ]]
+}
