@@ -50,7 +50,7 @@ setup() {
         mkdir -p "$GUARD_BIN"
         # Written first: the claude guard marks the directory complete.
         # `tick-open-item [marker]` resolves the first open item of the plan, as a build pass does.
-        cat > "$GUARD_BIN/tick-open-item.tmp" <<'TICK'
+        cat > "$GUARD_BIN/tick-open-item.$$" <<'TICK'
 #!/usr/bin/env bash
 plan=IMPLEMENTATION_PLAN.md
 grep -q '^- \[ \]' "$plan" 2>/dev/null || exit 0
@@ -61,14 +61,14 @@ awk -v on="$on" -v marker="${1:-x}" '
     on && !done && /^- \[ \]/ { sub(/^- \[ \]/, "- [" marker "]"); done = 1 }
     { print }' "$plan" > "$plan.tmp" && mv "$plan.tmp" "$plan"
 TICK
-        chmod +x "$GUARD_BIN/tick-open-item.tmp"
-        mv "$GUARD_BIN/tick-open-item.tmp" "$GUARD_BIN/tick-open-item"
+        chmod +x "$GUARD_BIN/tick-open-item.$$"
+        mv "$GUARD_BIN/tick-open-item.$$" "$GUARD_BIN/tick-open-item"
         local cli
         for cli in claude codex copilot pi; do
             printf '#!/usr/bin/env bash\necho "TEST BUG: %s reached an unmocked backend" >&2\nexit 99\n' "$cli" \
-                > "$GUARD_BIN/$cli.tmp"
-            chmod +x "$GUARD_BIN/$cli.tmp"
-            mv "$GUARD_BIN/$cli.tmp" "$GUARD_BIN/$cli"
+                > "$GUARD_BIN/$cli.$$"
+            chmod +x "$GUARD_BIN/$cli.$$"
+            mv "$GUARD_BIN/$cli.$$" "$GUARD_BIN/$cli"
         done
     fi
     export PATH="$GUARD_BIN:$PATH"
