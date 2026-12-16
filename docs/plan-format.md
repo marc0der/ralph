@@ -35,7 +35,7 @@ Every item has the same six fields, and nothing else:
 | `- [x]` | Shipped |
 | `- [~]` | Superseded or blocked |
 
-Only open items count towards the number of build passes.
+Only open items count towards the number of build passes. Ticking an item is progress even when the pass makes no commit, so a verification item that only runs a check is valid. `build` stops when no `- [ ]` item remains, and fails on any other stop. `- [~]` resolves an item for that queue, but it never counts as shipped.
 
 ## Who may change what
 
