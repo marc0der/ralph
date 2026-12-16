@@ -226,7 +226,7 @@ Init creates the missing folders below a destination, never `.claude/` or `.pi/`
 | Command             | What it does |
 |---------------------|--------------|
 | `plan`              | Turn a goal into `IMPLEMENTATION_PLAN.md`. Requires `-g`. At most 3 passes |
-| `build`             | Implement, test, commit and push the next open item (default: open items plus 20% headroom) |
+| `build`             | Implement, test, commit and push the next open item (default: open items plus 20% headroom). Stops once no open item remains; any other stop exits 1 |
 | `fix`               | Run `build` with the `fix` section of the config file. `auto` runs it as phase 6 |
 | `review`            | Review the cycle's work against its specs, rules and catalogue, and add findings as new items. One pass |
 | `retro`             | Distil the cycle's `PROGRESS.md` into `.ralph/learnings.md`. One pass |
@@ -244,7 +244,7 @@ Init creates the missing folders below a destination, never `.claude/` or `.pi/`
 | Flag                 | Description |
 |----------------------|-------------|
 | `-g`, `--goal`       | The spec, directory or sentence to plan from. `plan` and `auto` only, and required there |
-| `-n`, `--iterations` | Maximum passes. In `build` and `fix` it also stops the early exit. `review`, `retro` and `auto` refuse it |
+| `-n`, `--iterations` | Maximum passes. In `build` and `fix` it disables the no-progress exit, never the stop on an empty queue. A `build` or `fix` that stops with open items exits 1. `review`, `retro` and `auto` refuse it |
 | `-m`, `--model`      | Model to use (default depends on the backend and phase) |
 | `-b`, `--backend`    | `claude`, `codex`, `copilot` or `pi` (default: `claude`) |
 | `-e`, `--effort`     | Effort level, one the backend lists (default: the phase's for `claude`, else the backend's own) |
