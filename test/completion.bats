@@ -152,3 +152,93 @@ write_plan() {
     # shellcheck disable=SC2154  # set by bats `run --separate-stderr`, not by this script
     [[ -z "$stderr" ]]
 }
+
+# --- Resolution counts as build progress ---
+
+# Seed N open items with distinct titles: an item is identified by its title,
+# so identical titles would let one tick make every later idle pass look resolved.
+seed_items() {
+    local i
+    for ((i = 1; i <= ${1:-5}; i++)); do
+        echo "- [ ] **Task $i**" >> IMPLEMENTATION_PLAN.md
+    done
+}
+
+# Print line $2 of the metrics file of phase folder $1 under the run's logs.
+metrics_line() {
+    local files=(.ralph/logs/*/"$1"/metrics.jsonl)
+    sed -n "${2}p" "${files[0]}"
+}
+
+@test "build counts a commitless tick as progress and resets patience" {
+    "$RALPH" init
+    seed_items 5
+    create_scripted_backend
+    on_iteration 2 "tick-open-item"
+
+    PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --skip-push
+    [ "$status" -eq 1 ]
+    # Without the tick counting, the run stops after iteration 2.
+    [[ "$output" == *"no progress for 2 consecutive iterations"* ]]
+    [[ "$output" == *"Completed 4 iterations"* ]]
+}
+
+@test "build counts an open item resolved to [~] as progress without a shipped item" {
+    "$RALPH" init
+    seed_items 5
+    create_scripted_backend
+    on_iteration 2 "tick-open-item '~'"
+
+    PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --skip-push
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"Completed 4 iterations"* ]]
+
+    local line
+    line=$(metrics_line build 2)
+    [[ $(jq -r '.git.noop' <<<"$line") == "false" ]]
+    [[ $(jq -r '.plan_items_completed' <<<"$line") == "0" ]]
+    line=$(metrics_line build 1)
+    [[ $(jq -r '.git.noop' <<<"$line") == "true" ]]
+}
+
+@test "a commitless tick under -n 1 records git.noop false, no commits and one completed item" {
+    "$RALPH" init
+    seed_items 1
+    create_scripted_backend
+    on_iteration 1 "tick-open-item"
+
+    PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build -n 1 --skip-push
+    [ "$status" -eq 0 ]
+
+    local line
+    line=$(metrics_line build 1)
+    [[ $(jq -r '.git.noop' <<<"$line") == "false" ]]
+    [[ $(jq -r '.git.commits' <<<"$line") == "0" ]]
+    [[ $(jq -r '.plan_items_completed' <<<"$line") == "1" ]]
+}
+
+@test "a commitless tick resets patience under --no-metrics" {
+    "$RALPH" init
+    seed_items 5
+    create_scripted_backend
+    on_iteration 2 "tick-open-item"
+
+    PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --skip-push --no-metrics
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"no progress for 2 consecutive iterations"* ]]
+    [[ "$output" == *"Completed 4 iterations"* ]]
+    [[ "$output" != *"Metrics recorded:"* ]]
+}
+
+@test "a commitless tick resets patience in fix" {
+    "$RALPH" init
+    seed_items 5
+    create_scripted_backend
+    on_iteration 2 "tick-open-item"
+
+    PATH="$TEST_DIR/bin:$PATH" run "$RALPH" fix --skip-push
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"Error: fix stopped with"* ]]
+    [[ "$output" == *"no progress for 2 consecutive iterations"* ]]
+    [[ "$output" == *"Completed 4 iterations"* ]]
+}
