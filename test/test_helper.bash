@@ -44,7 +44,7 @@ setup() {
     echo "# Config skill stub" > "$RALPH_CONFIG_DIR/skills/ralph-config/SKILL.md"
 
     # A backend reached without a test mock is a test bug, not a real API call.
-    # Built once per run, not per test: 4 files x 308 tests is measurable.
+    # Built once per run, not per test: the per-test cost is measurable.
     GUARD_BIN="${BATS_RUN_TMPDIR:-$TEST_DIR}/guard-bin"
     if [[ ! -x "$GUARD_BIN/claude" ]]; then
         mkdir -p "$GUARD_BIN"
@@ -196,9 +196,10 @@ add_bare_origin() {
     git checkout --quiet -b push-branch
 }
 
-# Helper: phase-aware, committing mock backend. Unlike create_streaming_backend
-# it can move the plan and HEAD, which a lifecycle test needs: build's noop exit
-# watches HEAD, and plan/review converge on the plan's hash. It reads the prompt
+# Helper: phase-aware, committing mock backend. Unlike create_streaming_backend,
+# which ticks but never commits, it moves HEAD, which a lifecycle test needs:
+# build's noop exit watches HEAD and item resolution, and plan/review converge
+# on the plan's hash. It reads the prompt
 # on stdin — the config dir gives each mode a distinct body (plan.md/build.md/
 # review.md above) — and acts by mode:
 #   plan   append one item on the first pass only, so the second pass converges
