@@ -3120,6 +3120,10 @@ cmd_loop() {
     finish_plan_run
     finish_retro_pass
 
+    if [[ "$mode" == "build" && -z "$stop_reason" ]] && ! $dry_run; then
+        stop_reason=cap
+    fi
+
     # Ralph counts these itself, so a clean review stays distinguishable from a
     # backend that did nothing.
     if [[ "$mode" == "review" ]] && ! $dry_run; then
@@ -3137,6 +3141,8 @@ cmd_loop() {
             echo "Error: $section stopped: $missing_artifact is missing after iteration $iteration." >&2 ;;
         removed)
             echo "Error: $section emptied its queue but removed $removed_count open items unresolved." >&2 ;;
+        cap)
+            echo "Error: $section stopped with $(count_plan_items '^- \[ \]') open items: iteration limit $max_iterations reached." >&2 ;;
         resolved)
             echo "Queue resolved after $iteration iterations; $(count_plan_items '^- \[~\]') items remain blocked or superseded [~]." ;;
     esac

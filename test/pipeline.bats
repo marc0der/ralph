@@ -1389,8 +1389,9 @@ MOCK
     chmod +x "$TEST_DIR/bin/claude"
 
     PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build -n 3 --skip-push
-    [[ "$status" -eq 0 ]]
+    [[ "$status" -eq 1 ]]
     [[ "$output" != *"no progress for"* ]]
+    [[ "$output" == *"iteration limit 3 reached"* ]]
     [[ "$output" == *"Completed 3 iterations"* ]]
 }
 
@@ -1661,6 +1662,7 @@ MOCK
     cat > "$TEST_DIR/bin/claude" <<'MOCK'
 #!/usr/bin/env bash
 cat > /dev/null
+tick-open-item
 MOCK
     chmod +x "$TEST_DIR/bin/claude"
 

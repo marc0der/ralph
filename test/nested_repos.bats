@@ -59,9 +59,10 @@ MOCK
     create_nested_committing_backend
 
     TARGET_REPO="source/svc" PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --skip-push
-    [ "$status" -eq 0 ]
+    [ "$status" -eq 1 ]
     [[ "$output" != *"no progress for"* ]]
     [[ "$output" == *"Completed 4 iterations"* ]]
+    [[ "$output" == *"iteration limit"* ]]
 }
 
 @test "two iterations that move no repository still exit early" {
@@ -129,9 +130,10 @@ MOCK
     create_nested_committing_backend
 
     TARGET_REPO="my source/the svc" PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --skip-push
-    [ "$status" -eq 0 ]
+    [ "$status" -eq 1 ]
     [[ "$output" != *"no progress for"* ]]
     [[ "$output" == *"Completed 4 iterations"* ]]
+    [[ "$output" == *"iteration limit"* ]]
 }
 
 @test "a repository whose .git is a file is watched" {
@@ -143,9 +145,10 @@ MOCK
     create_nested_committing_backend
 
     TARGET_REPO="source/tree" PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --skip-push
-    [ "$status" -eq 0 ]
+    [ "$status" -eq 1 ]
     [[ "$output" != *"no progress for"* ]]
     [[ "$output" == *"Completed 4 iterations"* ]]
+    [[ "$output" == *"iteration limit"* ]]
 }
 
 @test "depth 6 is watched and depth 7 is not" {
@@ -165,9 +168,10 @@ MOCK
     # Depth 6: ./a/b/c/d/e/.git is inside the bound.
     rm -f "$TEST_DIR/call_count"
     TARGET_REPO="a/b/c/d/e" PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --skip-push
-    [ "$status" -eq 0 ]
+    [ "$status" -eq 1 ]
     [[ "$output" != *"no progress for"* ]]
     [[ "$output" == *"Completed 4 iterations"* ]]
+    [[ "$output" == *"iteration limit"* ]]
 }
 
 @test "a repository inside a watched repository is watched, and so is the outer one" {
@@ -180,14 +184,16 @@ MOCK
     # -prune stops find descending into ./source/outer/.git; it does not prune
     # ./source/outer, so the inner repository is listed too.
     TARGET_REPO="source/outer/inner" PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --skip-push
-    [ "$status" -eq 0 ]
+    [ "$status" -eq 1 ]
     [[ "$output" != *"no progress for"* ]]
     [[ "$output" == *"Completed 4 iterations"* ]]
+    [[ "$output" == *"iteration limit"* ]]
 
     TARGET_REPO="source/outer" PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --skip-push
-    [ "$status" -eq 0 ]
+    [ "$status" -eq 1 ]
     [[ "$output" != *"no progress for"* ]]
     [[ "$output" == *"Completed 4 iterations"* ]]
+    [[ "$output" == *"iteration limit"* ]]
 }
 
 @test "an idle run with a commitless nested repository still exits after two noops" {
@@ -249,9 +255,10 @@ MOCK
     create_nested_committing_backend
 
     TARGET_REPO="source/svc" PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --skip-push
-    [ "$status" -eq 0 ]
+    [ "$status" -eq 1 ]
     [[ "$output" != *"no progress for"* ]]
     [[ "$output" == *"Completed 4 iterations"* ]]
+    [[ "$output" == *"iteration limit"* ]]
 }
 
 @test "a symlink loop leaves the noop exit intact" {
@@ -276,9 +283,10 @@ MOCK
     create_idle_backend
 
     PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build -n 3 --skip-push
-    [ "$status" -eq 0 ]
+    [ "$status" -eq 1 ]
     [[ "$output" != *"no progress for"* ]]
     [[ "$output" == *"Completed 3 iterations"* ]]
+    [[ "$output" == *"iteration limit"* ]]
 }
 
 @test "build --no-metrics detects a nested commit" {
@@ -288,9 +296,10 @@ MOCK
     create_nested_committing_backend
 
     TARGET_REPO="source/svc" PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --skip-push --no-metrics
-    [ "$status" -eq 0 ]
+    [ "$status" -eq 1 ]
     [[ "$output" != *"no progress for"* ]]
     [[ "$output" == *"Completed 4 iterations"* ]]
+    [[ "$output" == *"iteration limit"* ]]
 }
 
 @test "build --no-metrics still exits after two noops" {

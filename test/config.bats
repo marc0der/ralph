@@ -553,10 +553,11 @@ run_retro_with_config() {
     create_scripted_backend
     printf 'build:\n  iterations: 3\n' > ralph.yaml
     PATH="$TEST_DIR/bin:$PATH" run --separate-stderr "$RALPH" build --skip-push --no-metrics
-    [[ "$status" -eq 0 ]]
+    [[ "$status" -eq 1 ]]
     [[ "$(card_row iterations "$stderr" build)" == "iterations: 3 "* ]]
     [[ "$output" == *"── 3/3 ── "* ]]
-    [[ "$output" != *"no progress for"* ]]
+    [[ "$stderr" == *"iteration limit 3 reached"* ]]
+    [[ "$stderr" != *"no progress for"* ]]
     [[ "$(card_row iterations "$stderr" build)" == "iterations: 3 headroom: 20% patience: 2 "* ]]
 }
 
