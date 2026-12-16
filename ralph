@@ -2542,6 +2542,7 @@ cmd_loop() {
     local consecutive_noops=0
     local stop_reason=""
     local missing_artifact=""
+    local removed_count=0
 
     # Relay backend stderr, wrapping it in markers unless --quiet is passed.
     #
@@ -2607,6 +2608,11 @@ cmd_loop() {
 
     if [[ "$mode" == "build" ]] && ! $dry_run; then
         write_cycle_base
+    fi
+
+    local start_open_titles=""
+    if [[ "$mode" == "build" ]]; then
+        start_open_titles=$(open_item_titles)
     fi
 
     local run_start=0
@@ -3090,6 +3096,9 @@ cmd_loop() {
                     missing_artifact=PROGRESS.md
                 elif ! have_open_items; then
                     stop_reason=resolved
+                    removed_count=$(( $(awk 'NF { n++ } END { print n + 0 }' <<<"$start_open_titles") \
+                        - $(count_resolved_items "$start_open_titles") ))
+                    [[ $removed_count -eq 0 ]] || stop_reason=removed
                 fi
                 [[ -z "$stop_reason" ]] || break
 
@@ -3126,6 +3135,8 @@ cmd_loop() {
             echo "Error: $section stopped with $(count_plan_items '^- \[ \]') open items: no progress for $noop_patience consecutive iterations." >&2 ;;
         missing)
             echo "Error: $section stopped: $missing_artifact is missing after iteration $iteration." >&2 ;;
+        removed)
+            echo "Error: $section emptied its queue but removed $removed_count open items unresolved." >&2 ;;
         resolved)
             echo "Queue resolved after $iteration iterations; $(count_plan_items '^- \[~\]') items remain blocked or superseded [~]." ;;
     esac
