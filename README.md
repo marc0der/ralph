@@ -48,7 +48,7 @@ An agent forgets everything between sessions, so ralph keeps its memory in three
 - **`PROGRESS.md`** is the diary. Every pass writes down what it did, what it learned and what broke.
 - **`.ralph/learnings.md`** is the short list of lessons worth keeping. `retro` writes it, and it survives from one goal to the next.
 
-Each command stops by itself when there's nothing left to do. `build` stops when two passes in a row commit nothing, `plan` stops when a pass leaves the plan unchanged, and `review` and `retro` run exactly one pass.
+Each command stops by itself when there's nothing left to do. `build` stops once no open task remains, and exits 1 after `noop_patience` passes in a row that neither move a repository nor resolve a task, `plan` stops when a pass leaves the plan unchanged, and `review` and `retro` run exactly one pass.
 
 The four phases have different jobs:
 
