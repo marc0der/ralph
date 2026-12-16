@@ -75,10 +75,11 @@ git add specs/checkout-flow.md && git commit -m 'docs(specs): add checkout flow'
 ralph auto -g specs/checkout-flow.md
 ```
 
-- **It skips what has nothing to do.** A build with no open tasks, or a review with unfinished work, is skipped rather than failed.
+- **It skips a phase only when it has nothing to do.** That means a build with no open tasks, or a fix after a clean review.
+- **It stops on unfinished work.** A build or fix that stops with open tasks fails, and `auto` stops at that phase. Review never runs over unfinished build work.
 - **It only runs in a container.** Outside one it refuses to start. Pass `--force` if your runner is already isolated.
 - **It tells you what happened.** At the end you get a `Lifecycle summary`, one row per phase: ran, skipped and why, failed, or not reached.
-- **It can pick up where it stopped.** After a failure or `Ctrl-C`, fix the problem and run `ralph auto --resume -g specs/checkout-flow.md`. It never re-runs `archive` or `init`.
+- **It can pick up where it stopped.** After a failure or `Ctrl-C`, fix the problem and run `ralph auto --resume -g specs/checkout-flow.md`. It never re-runs `archive` or `init`. Resume continues the retained queue and never rebuilds shipped items.
 
 `--dry-run` shows the seven commands it would run, without running any. Every phase gets your `-m`, `-b`, `-e`, `--skip-push`, `--push`, `--no-metrics`, `--metrics`, `-q` and `--verbose` flags, which beat every section of the config file. Only `-n` is refused, because each phase sizes itself.
 
@@ -147,7 +148,7 @@ ralph build -m haiku           # use a different model
 
 A run shows the agent work as it happens: one line per tool call and per message. Add `-q` for one line per pass. (Codex and Copilot show only the path to the raw output.) Each pass opens with an iteration card, a divider naming the backend, model, effort and times above a line saying what the pass works on, and closes with a footer of its wall time and metric figures. Colour shows only on a terminal, and setting `NO_COLOR` turns it off.
 
-Every run also keeps a record under `.ralph/logs/`: how long each pass took, what it cost, and what it committed. Run `ralph metrics` to see the latest run as a table. `auto` keeps one run for the whole lifecycle, and `ralph metrics` shows it phase by phase. Cost and token counts are recorded for the `claude` backend only.
+Every run also keeps a record under `.ralph/logs/`: how long each pass took, what it cost, and what it committed. Run `ralph metrics` to see the latest run as a table. `auto` keeps one run for the whole lifecycle, and `ralph metrics` shows it phase by phase. In `build` and `fix`, a pass that resolves an open item is not a noop, because the noop flag counts item resolution as well as repository movement. Commit counts stay literal: a pass that only ticks an item records zero commits. Cost and token counts are recorded for the `claude` backend only.
 
 ### When something goes wrong
 
