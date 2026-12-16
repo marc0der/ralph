@@ -75,7 +75,7 @@ git add specs/checkout-flow.md && git commit -m 'docs(specs): add checkout flow'
 ralph auto -g specs/checkout-flow.md
 ```
 
-- **It skips a phase only when it has nothing to do.** That means a build with no open tasks, or a fix after a clean review.
+- **It skips a phase only when it has nothing to do.** That means a build with no open tasks, a review with no shipped task, a fix after a clean review, or a retro with no dated progress entry.
 - **It stops on unfinished work.** A build or fix that stops with open tasks fails, and `auto` stops at that phase. Review never runs over unfinished build work.
 - **It only runs in a container.** Outside one it refuses to start. Pass `--force` if your runner is already isolated.
 - **It tells you what happened.** At the end you get a `Lifecycle summary`, one row per phase: ran, skipped and why, failed, or not reached.
