@@ -1045,6 +1045,28 @@ have_superseded_items() {
     [[ "$(count_plan_items '^- \[~\]')" -gt 0 ]]
 }
 
+# An item's title line without its marker is its identity across iterations.
+# $1 is the bracket-class body of the markers to list.
+plan_item_titles() {
+    [[ -f IMPLEMENTATION_PLAN.md ]] || return 0
+    plan_items_body | sed -n "s/^- \\[[$1]\\][[:space:]]*//p"
+}
+
+open_item_titles() {
+    plan_item_titles ' '
+}
+
+resolved_item_titles() {
+    plan_item_titles 'x~'
+}
+
+# Count the non-empty titles in $1 that are now resolved, e.g. open_item_titles output.
+count_resolved_items() {
+    awk 'NR == FNR { resolved[$0] = 1; next }
+        NF && ($0 in resolved) { n++ }
+        END { print n + 0 }' <(resolved_item_titles) <(printf '%s\n' "$1")
+}
+
 # The template's exemplar heading carries the literal YYYY-MM-DD, so it never matches.
 count_progress_entries() {
     grep -cE '^### \[[0-9]{4}-[0-9]{2}-[0-9]{2}' PROGRESS.md 2>/dev/null || true
