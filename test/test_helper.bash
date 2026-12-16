@@ -48,6 +48,21 @@ setup() {
     GUARD_BIN="${BATS_RUN_TMPDIR:-$TEST_DIR}/guard-bin"
     if [[ ! -x "$GUARD_BIN/claude" ]]; then
         mkdir -p "$GUARD_BIN"
+        # Written first: the claude guard marks the directory complete.
+        # `tick-open-item [marker]` resolves the first open item of the plan, as a build pass does.
+        cat > "$GUARD_BIN/tick-open-item.tmp" <<'TICK'
+#!/usr/bin/env bash
+plan=IMPLEMENTATION_PLAN.md
+grep -q '^- \[ \]' "$plan" 2>/dev/null || exit 0
+on=1
+grep -qE '^## Items[[:space:]]*$' "$plan" && on=0
+awk -v on="$on" -v marker="${1:-x}" '
+    /^## Items[[:space:]]*$/ { on = 1 }
+    on && !done && /^- \[ \]/ { sub(/^- \[ \]/, "- [" marker "]"); done = 1 }
+    { print }' "$plan" > "$plan.tmp" && mv "$plan.tmp" "$plan"
+TICK
+        chmod +x "$GUARD_BIN/tick-open-item.tmp"
+        mv "$GUARD_BIN/tick-open-item.tmp" "$GUARD_BIN/tick-open-item"
         local cli
         for cli in claude codex copilot pi; do
             printf '#!/usr/bin/env bash\necho "TEST BUG: %s reached an unmocked backend" >&2\nexit 99\n' "$cli" \
@@ -183,6 +198,8 @@ add_bare_origin() {
 #   MOCK_EXIT         exit code (default 0) — forces a phase to fail
 #   MOCK_REVIEW_NOOP  when set, review files nothing (phase 6 then skips)
 #   MOCK_RETRO_EXIT   exit code of the retro pass only, overriding MOCK_EXIT
+#   MOCK_NO_COMMIT    build ticks and logs progress but commits nothing
+#   MOCK_BUILD_IDLE   build changes nothing
 create_committing_backend() {
     mkdir -p "$TEST_DIR/bin"
     cat > "$TEST_DIR/bin/claude" <<'MOCK'
@@ -193,21 +210,16 @@ if echo "$prompt" | grep -qi 'plan prompt'; then
     grep -q 'mock-planned-item' "$plan" 2>/dev/null || \
         printf -- '- [ ] **mock-planned-item**\n  Spec: specs/mock.md item 1\n' >> "$plan"
 elif echo "$prompt" | grep -qi 'build prompt'; then
-    # Retro hard-stops without a dated entry, which init's template never holds.
-    printf '### [2026-11-14 10:00] — Mock build\n\n**Summary:** Built.\n' >> PROGRESS.md
-    # Tick the first open item below '## Items', or the first in a plan without
-    # that heading, then commit so HEAD moves.
-    if grep -q '^- \[ \]' "$plan" 2>/dev/null; then
-        on=1
-        grep -qE '^## Items[[:space:]]*$' "$plan" && on=0
-        awk -v on="$on" '
-            /^## Items[[:space:]]*$/ { on = 1 }
-            on && !done && /^- \[ \]/ { sub(/^- \[ \]/, "- [x]"); done = 1 }
-            { print }' "$plan" > "$plan.tmp" && mv "$plan.tmp" "$plan"
+    if [[ -z "${MOCK_BUILD_IDLE:-}" ]]; then
+        # Retro hard-stops without a dated entry, which init's template never holds.
+        printf '### [2026-11-14 10:00] — Mock build\n\n**Summary:** Built.\n' >> PROGRESS.md
+        tick-open-item
+        if [[ -z "${MOCK_NO_COMMIT:-}" ]]; then
+            echo "build" >> mock-build-output.txt
+            git add mock-build-output.txt
+            git commit -q -m "mock build commit" >/dev/null 2>&1
+        fi
     fi
-    echo "build" >> mock-build-output.txt
-    git add mock-build-output.txt
-    git commit -q -m "mock build commit" >/dev/null 2>&1
 elif echo "$prompt" | grep -qi 'review prompt'; then
     if [[ -z "${MOCK_REVIEW_NOOP:-}" ]]; then
         grep -q 'mock-review-finding' "$plan" 2>/dev/null || \
