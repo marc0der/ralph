@@ -15,7 +15,7 @@ echo '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t3","na
 echo "work $RANDOM" >> src.txt
 git add src.txt >/dev/null 2>&1
 git commit -q -m "mock work"
-sed -i.bak '1s/- \[ \]/- [x]/' IMPLEMENTATION_PLAN.md 2>/dev/null && rm -f IMPLEMENTATION_PLAN.md.bak
+tick-open-item
 echo '{"type":"result","subtype":"success","duration_ms":8000,"duration_api_ms":6500,"num_turns":12,"result":"Done.","session_id":"s1","total_cost_usd":1.25,"usage":{"input_tokens":2500,"cache_creation_input_tokens":40000,"cache_read_input_tokens":350000,"output_tokens":8200}}'
 MOCK
     chmod +x "$TEST_DIR/bin/claude"
@@ -59,7 +59,7 @@ utf8_locale() {
 
 @test "build records one metrics line per iteration" {
     "$RALPH" init
-    printf -- '- [ ] one\n- [ ] two\n- [ ] three\n' > IMPLEMENTATION_PLAN.md
+    printf -- '- [ ] one\n- [ ] two\n' > IMPLEMENTATION_PLAN.md
     create_committing_backend
 
     PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build -n 2 --skip-push -y
@@ -73,7 +73,7 @@ utf8_locale() {
 
 @test "metrics line contains result-event and git fields" {
     "$RALPH" init
-    printf -- '- [ ] one\n- [ ] two\n' > IMPLEMENTATION_PLAN.md
+    printf -- '- [ ] one\n' > IMPLEMENTATION_PLAN.md
     create_committing_backend
 
     PATH="$TEST_DIR/bin:$PATH" "$RALPH" build -n 1 --skip-push -y
@@ -93,7 +93,7 @@ utf8_locale() {
 
 @test "raw stream is retained per iteration" {
     "$RALPH" init
-    printf -- '- [ ] one\n- [ ] two\n' > IMPLEMENTATION_PLAN.md
+    printf -- '- [ ] one\n' > IMPLEMENTATION_PLAN.md
     create_committing_backend
 
     PATH="$TEST_DIR/bin:$PATH" "$RALPH" build -n 1 --skip-push -y
@@ -106,7 +106,7 @@ utf8_locale() {
 
 @test "a standalone build writes its phase folder under .ralph/logs" {
     "$RALPH" init
-    printf -- '- [ ] one\n- [ ] two\n' > IMPLEMENTATION_PLAN.md
+    printf -- '- [ ] one\n' > IMPLEMENTATION_PLAN.md
     create_committing_backend
 
     PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build -n 1 --skip-push -y
@@ -122,7 +122,7 @@ utf8_locale() {
 
 @test "fix writes its phase folder under fix" {
     "$RALPH" init
-    printf -- '- [ ] one\n- [ ] two\n' > IMPLEMENTATION_PLAN.md
+    printf -- '- [ ] one\n' > IMPLEMENTATION_PLAN.md
     create_committing_backend
 
     PATH="$TEST_DIR/bin:$PATH" run "$RALPH" fix -n 1 --skip-push -y
@@ -137,7 +137,7 @@ utf8_locale() {
 
 @test "RALPH_RUN_DIR naming a directory receives the phase folder and no other run is created" {
     "$RALPH" init
-    printf -- '- [ ] one\n- [ ] two\n' > IMPLEMENTATION_PLAN.md
+    printf -- '- [ ] one\n' > IMPLEMENTATION_PLAN.md
     create_committing_backend
     mkdir -p .ralph/logs/given
 
@@ -156,6 +156,7 @@ utf8_locale() {
     cat > "$TEST_DIR/bin/claude" <<'MOCK'
 #!/usr/bin/env bash
 cat > /dev/null
+tick-open-item
 echo "${RALPH_RUN_DIR-unset}" > "$TEST_DIR/backend-env"
 echo '{"type":"result","subtype":"success","duration_ms":500,"duration_api_ms":400,"num_turns":2,"result":"Nothing to do.","session_id":"s2","total_cost_usd":0.01,"usage":{"input_tokens":10,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":5}}'
 MOCK
@@ -170,7 +171,7 @@ MOCK
 
 @test "RALPH_RUN_DIR naming a missing path falls back to one new run" {
     "$RALPH" init
-    printf -- '- [ ] one\n- [ ] two\n' > IMPLEMENTATION_PLAN.md
+    printf -- '- [ ] one\n' > IMPLEMENTATION_PLAN.md
     create_committing_backend
 
     RALPH_RUN_DIR=.ralph/logs/missing PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build -n 1 --skip-push -y
@@ -184,12 +185,13 @@ MOCK
 
 @test "a second run into one phase folder continues the record and stream numbers" {
     "$RALPH" init
-    printf -- '- [ ] one\n- [ ] two\n' > IMPLEMENTATION_PLAN.md
+    printf -- '- [ ] one\n' > IMPLEMENTATION_PLAN.md
     create_committing_backend
     mkdir -p .ralph/logs/given
 
     RALPH_RUN_DIR=.ralph/logs/given PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build -n 1 --skip-push -y
     [[ "$status" -eq 0 ]]
+    seed_open_item
     RALPH_RUN_DIR=.ralph/logs/given PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build -n 1 --skip-push -y
     [[ "$status" -eq 0 ]]
     [[ "$output" == *"── 1/1 ── "* ]]
@@ -201,7 +203,7 @@ MOCK
 
 @test "a lone stream file numbers the next record one past it" {
     "$RALPH" init
-    printf -- '- [ ] one\n- [ ] two\n' > IMPLEMENTATION_PLAN.md
+    printf -- '- [ ] one\n' > IMPLEMENTATION_PLAN.md
     create_committing_backend
     mkdir -p .ralph/logs/given/build
     : > .ralph/logs/given/build/iter-005.stream.jsonl
@@ -215,7 +217,7 @@ MOCK
 
 @test "a record above the stream numbers wins, and leading zeros stay decimal" {
     "$RALPH" init
-    printf -- '- [ ] one\n- [ ] two\n' > IMPLEMENTATION_PLAN.md
+    printf -- '- [ ] one\n' > IMPLEMENTATION_PLAN.md
     create_committing_backend
     mkdir -p .ralph/logs/given/build
     echo '{"iteration":12}' > .ralph/logs/given/build/metrics.jsonl
@@ -230,7 +232,7 @@ MOCK
 
 @test "the highest record, not the last, numbers the next record in a folder without stream files" {
     "$RALPH" init
-    printf -- '- [ ] one\n- [ ] two\n' > IMPLEMENTATION_PLAN.md
+    printf -- '- [ ] one\n' > IMPLEMENTATION_PLAN.md
     create_committing_backend
     mkdir -p .ralph/logs/given/build
     printf '%s\n' '{"iteration":3}' '{"iteration":1}' > .ralph/logs/given/build/metrics.jsonl
@@ -296,6 +298,7 @@ MOCK
     cat > "$TEST_DIR/bin/claude" <<'MOCK'
 #!/usr/bin/env bash
 cat > /dev/null
+tick-open-item
 echo '{"type":"result","result":"bare"}'
 MOCK
     chmod +x "$TEST_DIR/bin/claude"
@@ -344,7 +347,7 @@ MOCK
 
 @test "loop output includes a per-iteration metrics summary line" {
     "$RALPH" init
-    printf -- '- [ ] one\n- [ ] two\n' > IMPLEMENTATION_PLAN.md
+    printf -- '- [ ] one\n' > IMPLEMENTATION_PLAN.md
     create_committing_backend
 
     PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build -n 1 --skip-push -y
@@ -356,7 +359,7 @@ MOCK
 
 @test "ralph metrics summarises the latest run" {
     "$RALPH" init
-    printf -- '- [ ] one\n- [ ] two\n- [ ] three\n' > IMPLEMENTATION_PLAN.md
+    printf -- '- [ ] one\n- [ ] two\n' > IMPLEMENTATION_PLAN.md
     create_committing_backend
 
     PATH="$TEST_DIR/bin:$PATH" "$RALPH" build -n 2 --skip-push -y
@@ -792,7 +795,7 @@ EOF
 
 @test "a standalone build's run directory prints its build per-iteration table" {
     "$RALPH" init
-    printf -- '- [ ] one\n- [ ] two\n' > IMPLEMENTATION_PLAN.md
+    printf -- '- [ ] one\n' > IMPLEMENTATION_PLAN.md
     create_committing_backend
     PATH="$TEST_DIR/bin:$PATH" "$RALPH" build -n 1 --skip-push -y
     local run_dir
@@ -808,7 +811,7 @@ EOF
 
 @test "a standalone build's phase folder prints the same per-iteration table as its run" {
     "$RALPH" init
-    printf -- '- [ ] one\n- [ ] two\n' > IMPLEMENTATION_PLAN.md
+    printf -- '- [ ] one\n' > IMPLEMENTATION_PLAN.md
     create_committing_backend
     PATH="$TEST_DIR/bin:$PATH" "$RALPH" build -n 1 --skip-push -y
     local phase_dir run_dir
@@ -955,7 +958,7 @@ MOCK
 
 # A build iteration that commits only inside a nested repository leaves the
 # workspace HEAD where it was. The record still counts that commit, as the one
-# entry of git.repos.
+# entry of git.repos. Pass 2 ticks the item, so only repository movement can make record 1 non-noop.
 @test "a nested-only commit records noop=false with one commit" {
     "$RALPH" init
     printf -- '- [ ] one\n' > IMPLEMENTATION_PLAN.md
@@ -966,19 +969,16 @@ MOCK
     git -C source/svc config user.name "Nested"
     git -C source/svc commit --allow-empty -m "nested initial" --quiet
 
-    mkdir -p "$TEST_DIR/bin"
-    cat > "$TEST_DIR/bin/claude" <<'MOCK'
-#!/usr/bin/env bash
-cat > /dev/null
-git -C source/svc commit --allow-empty -m "nested work" --quiet
-echo '{"type":"result","result":"done"}'
-MOCK
-    chmod +x "$TEST_DIR/bin/claude"
+    create_scripted_backend
+    on_iteration 1 'git -C source/svc commit --allow-empty -m "nested work" --quiet'
+    on_iteration 2 tick-open-item
 
-    PATH="$TEST_DIR/bin:$PATH" "$RALPH" build -n 1 --skip-push -y
+    PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build -n 2 --skip-push -y
+    [[ "$status" -eq 0 ]]
+    [[ $(cat "$TEST_DIR/call_count") -eq 2 ]]
 
     local line
-    line=$(tail -1 "$(latest_metrics_file)")
+    line=$(head -1 "$(latest_metrics_file)")
     [[ $(jq -r '.git.noop' <<<"$line") == "false" ]]
     [[ $(jq -r '.git.commits' <<<"$line") == "1" ]]
     [[ $(jq -r '.git.repos | length' <<<"$line") == "1" ]]
@@ -1011,28 +1011,22 @@ reinit_commitless_workspace() {
 }
 
 # The workspace has no commit before the pass, so repo_git_counts counts its
-# first commit from the empty tree.
+# first commit from the empty tree. Pass 2 ticks the item, so only the commit can make record 1 non-noop.
 @test "first commit on a commitless workspace records noop=false" {
     reinit_commitless_workspace
     "$RALPH" init
     printf -- '- [ ] one\n' > IMPLEMENTATION_PLAN.md
 
-    mkdir -p "$TEST_DIR/bin"
-    cat > "$TEST_DIR/bin/claude" <<'MOCK'
-#!/usr/bin/env bash
-cat > /dev/null
-echo "first" >> src.txt
-git add src.txt >/dev/null 2>&1
-git commit -q -m "first workspace commit"
-echo '{"type":"result","result":"done"}'
-MOCK
-    chmod +x "$TEST_DIR/bin/claude"
+    create_scripted_backend
+    on_iteration 1 'echo "first" >> src.txt; git add src.txt >/dev/null 2>&1; git commit -q -m "first workspace commit"'
+    on_iteration 2 tick-open-item
 
-    PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build -n 1 --skip-push -y
+    PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build -n 2 --skip-push -y
     [[ "$status" -eq 0 ]]
+    [[ $(cat "$TEST_DIR/call_count") -eq 2 ]]
 
     local line
-    line=$(tail -1 "$(latest_metrics_file)")
+    line=$(head -1 "$(latest_metrics_file)")
     [[ $(jq -r '.git.noop' <<<"$line") == "false" ]]
     [[ $(jq -r '.git.commits' <<<"$line") == "1" ]]
     [[ $(jq -r '.git.repos | length' <<<"$line") == "1" ]]
@@ -1053,6 +1047,7 @@ MOCK
     cat > "$TEST_DIR/bin/claude" <<'MOCK'
 #!/usr/bin/env bash
 cat > /dev/null
+tick-open-item
 echo "a" > source/svc/a.txt
 git -C source/svc add a.txt
 git -C source/svc commit -q -m "nested one"
@@ -1091,6 +1086,7 @@ MOCK
     cat > "$TEST_DIR/bin/claude" <<'MOCK'
 #!/usr/bin/env bash
 cat > /dev/null
+tick-open-item
 printf 'one\nTWO\n' > f.txt
 git add f.txt
 git commit -q -m "replace a line"
@@ -1120,6 +1116,7 @@ MOCK
     cat > "$TEST_DIR/bin/claude" <<'MOCK'
 #!/usr/bin/env bash
 cat > /dev/null
+tick-open-item
 git -C source/svc checkout -q --orphan fresh
 echo '{"type":"result","result":"done"}'
 MOCK
@@ -1142,6 +1139,7 @@ MOCK
     cat > "$TEST_DIR/bin/claude" <<'MOCK'
 #!/usr/bin/env bash
 cat > /dev/null
+tick-open-item
 mkdir -p source/fresh
 git -C source/fresh init --quiet
 git -C source/fresh config user.email "nested@test.com"
@@ -1181,7 +1179,7 @@ MOCK
 @test "fix records effort, config and section beside mode" {
     require_yq_or_skip
     "$RALPH" init
-    printf -- '- [ ] one\n- [ ] two\n' > IMPLEMENTATION_PLAN.md
+    printf -- '- [ ] one\n' > IMPLEMENTATION_PLAN.md
     printf 'fix:\n  effort: high\n' > ralph.yaml
     create_committing_backend
 
@@ -1195,7 +1193,7 @@ MOCK
 
 @test "metrics record the phase default effort and null config without a config file" {
     "$RALPH" init
-    printf -- '- [ ] one\n- [ ] two\n' > IMPLEMENTATION_PLAN.md
+    printf -- '- [ ] one\n' > IMPLEMENTATION_PLAN.md
     create_committing_backend
 
     PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build -n 1 --skip-push -y
@@ -1208,10 +1206,11 @@ MOCK
 
 @test "metrics record null effort for a codex build with no -e" {
     "$RALPH" init
-    printf -- '- [ ] one\n- [ ] two\n' > IMPLEMENTATION_PLAN.md
+    printf -- '- [ ] one\n' > IMPLEMENTATION_PLAN.md
     mkdir -p "$TEST_DIR/bin"
     cat > "$TEST_DIR/bin/codex" <<'MOCK'
 #!/usr/bin/env bash
+tick-open-item
 echo '{"type":"thread.started","thread_id":"thread_abc123"}'
 echo '{"type":"turn.started"}'
 echo '{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I fixed the bug in main.py"}}'
@@ -1230,7 +1229,7 @@ MOCK
 @test "ralph metrics shows effort, config and section in the run summary" {
     require_yq_or_skip
     "$RALPH" init
-    printf -- '- [ ] one\n- [ ] two\n' > IMPLEMENTATION_PLAN.md
+    printf -- '- [ ] one\n' > IMPLEMENTATION_PLAN.md
     printf 'fix:\n  effort: low\n' > ralph.yaml
     create_committing_backend
 
