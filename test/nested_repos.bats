@@ -60,7 +60,7 @@ MOCK
 
     TARGET_REPO="source/svc" PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --skip-push
     [ "$status" -eq 0 ]
-    [[ "$output" != *"No changes detected"* ]]
+    [[ "$output" != *"no progress for"* ]]
     [[ "$output" == *"Completed 4 iterations"* ]]
 }
 
@@ -71,8 +71,8 @@ MOCK
     create_idle_backend
 
     PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --skip-push
-    [ "$status" -eq 0 ]
-    [[ "$output" == *"No changes detected for 2 consecutive iterations"* ]]
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"no progress for 2 consecutive iterations"* ]]
     [[ "$output" == *"Completed 2 iterations"* ]]
 }
 
@@ -84,10 +84,10 @@ MOCK
     on_iteration 1 "mkdir -p source/late && git -C source/late init --quiet"
 
     PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --skip-push
-    [ "$status" -eq 0 ]
+    [ "$status" -eq 1 ]
     # Without detection the run would stop at iteration 2; the appearance
     # resets the counter, so the exit lands one iteration later.
-    [[ "$output" == *"No changes detected for 2 consecutive iterations"* ]]
+    [[ "$output" == *"no progress for 2 consecutive iterations"* ]]
     [[ "$output" == *"Completed 3 iterations"* ]]
 }
 
@@ -99,8 +99,8 @@ MOCK
     on_iteration 1 "rm -rf source/svc"
 
     PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --skip-push
-    [ "$status" -eq 0 ]
-    [[ "$output" == *"No changes detected for 2 consecutive iterations"* ]]
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"no progress for 2 consecutive iterations"* ]]
     [[ "$output" == *"Completed 3 iterations"* ]]
 }
 
@@ -113,10 +113,10 @@ MOCK
     on_iteration 2 "echo two >> source/svc/work.txt; git -C source/svc add -A; git -C source/svc commit -q -m committed"
 
     PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --skip-push
-    [ "$status" -eq 0 ]
+    [ "$status" -eq 1 ]
     # Iteration 1 is a noop (dirty only), 2 is a change, 3 and 4 are noops.
     # A script that watched nothing would stop at iteration 2.
-    [[ "$output" == *"No changes detected for 2 consecutive iterations"* ]]
+    [[ "$output" == *"no progress for 2 consecutive iterations"* ]]
     [[ "$output" == *"Completed 4 iterations"* ]]
 }
 
@@ -130,7 +130,7 @@ MOCK
 
     TARGET_REPO="my source/the svc" PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --skip-push
     [ "$status" -eq 0 ]
-    [[ "$output" != *"No changes detected"* ]]
+    [[ "$output" != *"no progress for"* ]]
     [[ "$output" == *"Completed 4 iterations"* ]]
 }
 
@@ -144,7 +144,7 @@ MOCK
 
     TARGET_REPO="source/tree" PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --skip-push
     [ "$status" -eq 0 ]
-    [[ "$output" != *"No changes detected"* ]]
+    [[ "$output" != *"no progress for"* ]]
     [[ "$output" == *"Completed 4 iterations"* ]]
 }
 
@@ -158,14 +158,15 @@ MOCK
     # Depth 7: ./a/b/c/d/e2/f/.git is beyond -maxdepth 6, so every iteration
     # reads as a noop and the exit fires at 2.
     TARGET_REPO="a/b/c/d/e2/f" PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --skip-push
-    [ "$status" -eq 0 ]
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"no progress for 2 consecutive iterations"* ]]
     [[ "$output" == *"Completed 2 iterations"* ]]
 
     # Depth 6: ./a/b/c/d/e/.git is inside the bound.
     rm -f "$TEST_DIR/call_count"
     TARGET_REPO="a/b/c/d/e" PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --skip-push
     [ "$status" -eq 0 ]
-    [[ "$output" != *"No changes detected"* ]]
+    [[ "$output" != *"no progress for"* ]]
     [[ "$output" == *"Completed 4 iterations"* ]]
 }
 
@@ -180,12 +181,12 @@ MOCK
     # ./source/outer, so the inner repository is listed too.
     TARGET_REPO="source/outer/inner" PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --skip-push
     [ "$status" -eq 0 ]
-    [[ "$output" != *"No changes detected"* ]]
+    [[ "$output" != *"no progress for"* ]]
     [[ "$output" == *"Completed 4 iterations"* ]]
 
     TARGET_REPO="source/outer" PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --skip-push
     [ "$status" -eq 0 ]
-    [[ "$output" != *"No changes detected"* ]]
+    [[ "$output" != *"no progress for"* ]]
     [[ "$output" == *"Completed 4 iterations"* ]]
 }
 
@@ -198,8 +199,8 @@ MOCK
     create_idle_backend
 
     PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --skip-push
-    [ "$status" -eq 0 ]
-    [[ "$output" == *"No changes detected for 2 consecutive iterations"* ]]
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"no progress for 2 consecutive iterations"* ]]
     [[ "$output" == *"Completed 2 iterations"* ]]
 }
 
@@ -215,8 +216,8 @@ MOCK
     on_iteration 1 "git -C source/empty commit --allow-empty -q -m first"
 
     PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --skip-push
-    [ "$status" -eq 0 ]
-    [[ "$output" == *"No changes detected for 2 consecutive iterations"* ]]
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"no progress for 2 consecutive iterations"* ]]
     [[ "$output" == *"Completed 3 iterations"* ]]
 }
 
@@ -229,8 +230,8 @@ MOCK
     on_iteration 1 "git -C source/moved commit --allow-empty -q -m work"
 
     PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --skip-push
-    [ "$status" -eq 0 ]
-    [[ "$output" == *"No changes detected for 2 consecutive iterations"* ]]
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"no progress for 2 consecutive iterations"* ]]
     [[ "$output" == *"Completed 3 iterations"* ]]
 }
 
@@ -249,7 +250,7 @@ MOCK
 
     TARGET_REPO="source/svc" PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --skip-push
     [ "$status" -eq 0 ]
-    [[ "$output" != *"No changes detected"* ]]
+    [[ "$output" != *"no progress for"* ]]
     [[ "$output" == *"Completed 4 iterations"* ]]
 }
 
@@ -261,8 +262,8 @@ MOCK
     create_idle_backend
 
     PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --skip-push
-    [ "$status" -eq 0 ]
-    [[ "$output" == *"No changes detected for 2 consecutive iterations"* ]]
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"no progress for 2 consecutive iterations"* ]]
     [[ "$output" == *"Completed 2 iterations"* ]]
 }
 
@@ -276,7 +277,7 @@ MOCK
 
     PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build -n 3 --skip-push
     [ "$status" -eq 0 ]
-    [[ "$output" != *"No changes detected"* ]]
+    [[ "$output" != *"no progress for"* ]]
     [[ "$output" == *"Completed 3 iterations"* ]]
 }
 
@@ -288,7 +289,7 @@ MOCK
 
     TARGET_REPO="source/svc" PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --skip-push --no-metrics
     [ "$status" -eq 0 ]
-    [[ "$output" != *"No changes detected"* ]]
+    [[ "$output" != *"no progress for"* ]]
     [[ "$output" == *"Completed 4 iterations"* ]]
 }
 
@@ -299,8 +300,8 @@ MOCK
     create_idle_backend
 
     PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --skip-push --no-metrics
-    [ "$status" -eq 0 ]
-    [[ "$output" == *"No changes detected for 2 consecutive iterations"* ]]
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"no progress for 2 consecutive iterations"* ]]
     [[ "$output" == *"Completed 2 iterations"* ]]
 }
 

@@ -2540,6 +2540,7 @@ cmd_loop() {
 
     local iteration=0
     local consecutive_noops=0
+    local stop_reason=""
 
     # Relay backend stderr, wrapping it in markers unless --quiet is passed.
     #
@@ -3074,7 +3075,7 @@ cmd_loop() {
                 if [[ "$state_before" == "$state_after" ]]; then
                     consecutive_noops=$((consecutive_noops + 1))
                     if [[ $consecutive_noops -ge $noop_patience ]]; then
-                        echo -e "\nNo changes detected for $noop_patience consecutive iterations — exiting early."
+                        stop_reason=patience
                         break
                     fi
                 else
@@ -3097,10 +3098,16 @@ cmd_loop() {
         echo -e "\nReview filed $findings findings. Reviewed $specs specs and $changed changed files."
     fi
 
+    if [[ "$stop_reason" == "patience" ]]; then
+        echo "Error: $section stopped with $(count_plan_items '^- \[ \]') open items: no progress for $noop_patience consecutive iterations." >&2
+    fi
+
     echo -e "\nCompleted $iteration iterations."
     if $metrics_enabled && [[ -s "$metrics_file" ]]; then
         echo "Metrics recorded: $metrics_file (summarise with 'ralph metrics')"
     fi
+
+    [[ -z "$stop_reason" ]] || exit 1
 }
 
 utc_now() {

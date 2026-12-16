@@ -993,15 +993,15 @@ reinit_commitless_workspace() {
     git config user.name "Test"
 }
 
-@test "commitless workspace completes an idle build and records two noops" {
+@test "commitless workspace stops an idle build and records two noops" {
     reinit_commitless_workspace
     "$RALPH" init
     printf -- '- [ ] one\n- [ ] two\n' > IMPLEMENTATION_PLAN.md
     create_noop_backend
 
     PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --skip-push -y
-    [[ "$status" -eq 0 ]]
-    [[ "$output" == *"No changes detected"* ]]
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"no progress for"* ]]
 
     local f
     f=$(latest_metrics_file)

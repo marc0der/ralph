@@ -1314,9 +1314,10 @@ MOCK
     chmod +x "$TEST_DIR/bin/claude"
 
     PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --skip-push
-    [[ "$status" -eq 0 ]]
-    [[ "$output" == *"No changes detected for 2 consecutive iterations"* ]]
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"5 open items: no progress for 2 consecutive iterations"* ]]
     [[ "$output" == *"Completed 2 iterations"* ]]
+    [[ "$output" == *"Error: build stopped"*"Completed 2 iterations"*"Metrics recorded:"* ]]
 }
 
 @test "noop counter resets when a commit occurs" {
@@ -1342,9 +1343,9 @@ MOCK
     chmod +x "$TEST_DIR/bin/claude"
 
     PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --skip-push
-    [[ "$status" -eq 0 ]]
+    [[ "$status" -eq 1 ]]
     # Should run: noop(1), commit(2), noop(3), noop(4)=early exit
-    [[ "$output" == *"No changes detected for 2 consecutive iterations"* ]]
+    [[ "$output" == *"no progress for 2 consecutive iterations"* ]]
     [[ "$output" == *"── 4/"* ]]
 }
 
@@ -1361,7 +1362,7 @@ MOCK
 
     PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build -n 3 --skip-push
     [[ "$status" -eq 0 ]]
-    [[ "$output" != *"No changes detected"* ]]
+    [[ "$output" != *"no progress for"* ]]
     [[ "$output" == *"Completed 3 iterations"* ]]
 }
 
@@ -1784,9 +1785,10 @@ MOCK
     chmod +x "$TEST_DIR/bin/claude"
 
     PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build
-    [ "$status" -eq 0 ]
+    [ "$status" -eq 1 ]
     [[ "$output" == *"No commit on the workspace branch — skipping push."* ]]
     [[ "$output" != *"No 'origin' remote"* ]]
+    [[ "$output" == *"no progress for 2 consecutive iterations"* ]]
     [[ "$output" != *"Push failed"* ]]
 }
 
