@@ -2649,6 +2649,11 @@ cmd_loop() {
             plan_done_before=$(plan_items_body | grep -c '^- \[x\]' || true)
         fi
 
+        local open_titles_before=""
+        if [[ "$mode" == "build" ]]; then
+            open_titles_before=$(open_item_titles)
+        fi
+
         local prompt
         prompt=$(<"$prompt_file")
         # Both replacements are quoted. From bash 5.2 `patsub_replacement` is
@@ -2964,7 +2969,9 @@ cmd_loop() {
                     noop_override=false
                 fi
             else
-                if [[ "$state_before" == "$state_after" ]]; then
+                local resolved_count
+                resolved_count=$(count_resolved_items "$open_titles_before")
+                if [[ "$state_before" == "$state_after" && "$resolved_count" -eq 0 ]]; then
                     noop_override=true
                 else
                     noop_override=false
@@ -3058,8 +3065,9 @@ cmd_loop() {
         fi
 
         # Early exit. Build mode watches every git repository beneath the
-        # workspace and stops after noop_patience noops; -n or the section's
-        # iterations disables the exit.
+        # workspace and the plan's open items, and stops after noop_patience
+        # iterations that move neither; -n or the section's iterations
+        # disables the exit.
         # Plan commits nothing, and Ralph commits its specs only when the run
         # ends, so it watches the plan artifacts instead. A pass that changes nothing has
         # converged, and there is no second-chance iteration to wait for: -n caps
@@ -3072,7 +3080,7 @@ cmd_loop() {
                     break
                 fi
             elif ! $hard_override; then
-                if [[ "$state_before" == "$state_after" ]]; then
+                if [[ "$noop_override" == true ]]; then
                     consecutive_noops=$((consecutive_noops + 1))
                     if [[ $consecutive_noops -ge $noop_patience ]]; then
                         stop_reason=patience
