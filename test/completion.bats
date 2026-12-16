@@ -486,3 +486,84 @@ build_over_edits() {
     [[ "$output" == *"stopped with 5 open items"* ]]
     grep -qF 'Task 2 reworded' IMPLEMENTATION_PLAN.md
 }
+
+# --- Iteration limit ---
+
+@test "a capped build that resolves one item and adds one per pass exits 1 at the self-sized limit" {
+    "$RALPH" init
+    seed_items 2
+    create_scripted_backend
+    local i
+    for i in 1 2 3; do
+        on_iteration "$i" "tick-open-item; echo '- [ ] **New $i**' >> IMPLEMENTATION_PLAN.md"
+    done
+
+    PATH="$TEST_DIR/bin:$PATH" run --separate-stderr "$RALPH" build --skip-push
+    [ "$status" -eq 1 ]
+    [[ "$(<"$TEST_DIR/call_count")" == "3" ]]
+    # shellcheck disable=SC2154  # set by bats `run --separate-stderr`, not by this script
+    [[ "$stderr" == *"Error: build stopped with 2 open items: iteration limit 3 reached."* ]]
+    [[ "$stderr" != *"no progress for"* ]]
+    [[ "$output" == *"Completed 3 iterations"* ]]
+    [[ "$output" == *"Metrics recorded:"* ]]
+}
+
+@test "-n 2 over an idle backend exits 1 at the iteration limit with no patience line" {
+    "$RALPH" init
+    seed_items 3
+    create_scripted_backend
+
+    PATH="$TEST_DIR/bin:$PATH" run --separate-stderr "$RALPH" build -n 2 --skip-push
+    [ "$status" -eq 1 ]
+    [[ "$(<"$TEST_DIR/call_count")" == "2" ]]
+    [[ "$stderr" == *"Error: build stopped with 3 open items: iteration limit 2 reached."* ]]
+    [[ "$stderr$output" != *"no progress for"* ]]
+}
+
+@test "build.iterations: 2 over an idle backend exits 1 at the iteration limit with no patience line" {
+    require_yq_or_skip
+    "$RALPH" init
+    seed_items 3
+    printf 'build:\n  iterations: 2\n' > ralph.yaml
+    create_scripted_backend
+
+    PATH="$TEST_DIR/bin:$PATH" run --separate-stderr "$RALPH" build --skip-push
+    [ "$status" -eq 1 ]
+    [[ "$(<"$TEST_DIR/call_count")" == "2" ]]
+    [[ "$stderr" == *"Error: build stopped with 3 open items: iteration limit 2 reached."* ]]
+    [[ "$stderr$output" != *"no progress for"* ]]
+}
+
+@test "idle fix -n 1 exits 1 at the iteration limit and records its metrics" {
+    "$RALPH" init
+    seed_items 2
+    create_scripted_backend
+
+    PATH="$TEST_DIR/bin:$PATH" run --separate-stderr "$RALPH" fix -n 1 --skip-push
+    [ "$status" -eq 1 ]
+    [[ "$stderr" == *"Error: fix stopped with 2 open items: iteration limit 1 reached."* ]]
+    [[ "$output" == *"Metrics recorded:"* ]]
+}
+
+@test "a stall that ends on the last allowed pass reports patience, not the limit" {
+    "$RALPH" init
+    seed_items 1
+    create_scripted_backend
+
+    PATH="$TEST_DIR/bin:$PATH" run --separate-stderr "$RALPH" build --skip-push
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"Completed 2 iterations"* ]]
+    [[ "$stderr" == *"no progress for 2 consecutive iterations"* ]]
+    [[ "$stderr" != *"iteration limit"* ]]
+}
+
+@test "a dry run that leaves the queue open exits 0 with no limit error" {
+    "$RALPH" init
+    seed_items 2
+    create_scripted_backend
+
+    PATH="$TEST_DIR/bin:$PATH" run --separate-stderr "$RALPH" build --dry-run -n 2
+    [ "$status" -eq 0 ]
+    [[ "$stderr" != *"iteration limit"* ]]
+    [[ ! -f "$TEST_DIR/call_count" ]]
+}
