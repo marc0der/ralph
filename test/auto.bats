@@ -185,15 +185,31 @@ resume_auto_over_stub() {
 
 # --- Guards and skip reasons ------------------------------------------------
 
-@test "phase 5 is skipped when open items remain, naming the count" {
+@test "phase 5 refuses when open items remain, naming the count" {
     create_committing_backend
     seed_resume_state 5
     printf -- '- [x] **shipped**\n  Spec: specs/mock.md item 1\n' >> IMPLEMENTATION_PLAN.md
     echo "- [ ] **open**" >> IMPLEMENTATION_PLAN.md
     git add -A -- .; git commit -q -m seed
     run_auto --resume --skip-push --no-metrics
-    [[ "$status" -eq 0 ]]
-    [[ "$output" == *"5 review    skipped — 1 open items remain"* ]]
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"Error: review found 1 open items: findings or un-ticks left by the failed review pass."* ]]
+    [[ "$(output_line_after 'rerun review once with: ')" == *" auto --resume -g the\\ goal" ]]
+    [[ "$output" == *"5 review    refused — 1 open items remain"* ]]
+    [[ "$output" == *"6 fix       not reached"* ]]
+    [[ "$(<IMPLEMENTATION_PLAN.md)" != *"mock-review-finding"* ]]
+    grep -q '^phase=5$' .ralph/auto-state
+}
+
+@test "phase 5 refuses an open item before it checks for shipped items" {
+    create_committing_backend
+    seed_resume_state 5
+    echo "- [ ] **open**" >> IMPLEMENTATION_PLAN.md
+    git add -A -- .; git commit -q -m seed
+    run_auto --resume --skip-push --no-metrics
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"5 review    refused — 1 open items remain"* ]]
+    [[ "$output" != *"no shipped items"* ]]
 }
 
 @test "phase 5 is skipped when the plan holds no shipped item" {
@@ -205,17 +221,20 @@ resume_auto_over_stub() {
     [[ "$output" == *"5 review    skipped — no shipped items"* ]]
 }
 
-@test "phase 5 is skipped without a cycle base" {
-    # The child's fourth precondition refuses a run with no .ralph/cycle-base.
-    # Without the matching guard auto would report a failed lifecycle for a
-    # condition it exists to absorb.
+@test "phase 5 fails without a cycle base" {
+    # The child's fourth precondition refuses a run with no .ralph/cycle-base;
+    # the guard fails the phase first, so auto never starts that child.
     create_committing_backend
     seed_resume_state 5
     printf -- '- [x] **shipped**\n  Spec: specs/mock.md item 1\n' >> IMPLEMENTATION_PLAN.md
     git add -A -- .; git commit -q -m seed
     run_auto --resume --skip-push --no-metrics
-    [[ "$status" -eq 0 ]]
-    [[ "$output" == *"5 review    skipped — no cycle base"* ]]
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"Error: .ralph/cycle-base is missing; review cannot bound the cycle's work."* ]]
+    [[ "$(output_line_after 'Re-run: ')" == *" auto --resume -g the\\ goal" ]]
+    [[ "$output" == *"5 review    failed — .ralph/cycle-base is missing"* ]]
+    [[ "$output" == *"6 fix       not reached"* ]]
+    grep -q '^phase=5$' .ralph/auto-state
 }
 
 @test "phase 4 is skipped when the plan holds no open item" {
