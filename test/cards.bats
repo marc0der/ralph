@@ -419,6 +419,7 @@ load test_helper
 @test "divider shows a nonzero elapsed time on a later iteration" {
     "$RALPH" init
     seed_open_item
+    seed_open_item
     create_streaming_backend
     MOCK_DELAY=1 PATH="$TEST_DIR/bin:$PATH" run --separate-stderr "$RALPH" build -n 2 --skip-push --no-metrics
     [ "$status" -eq 0 ]
@@ -650,6 +651,7 @@ load test_helper
 @test "footer closes every iteration of a two-iteration run" {
     "$RALPH" init
     seed_open_item
+    seed_open_item
     create_streaming_backend
     PATH="$TEST_DIR/bin:$PATH" run --separate-stderr "$RALPH" build -n 2 --skip-push --no-metrics
     [ "$status" -eq 0 ]
@@ -726,6 +728,7 @@ MOCK
 @test "footer wall time counts only its own iteration" {
     "$RALPH" init
     seed_open_item
+    seed_open_item
     create_backend_acting_on_call 1 'sleep 3'
     PATH="$TEST_DIR/bin:$PATH" run --separate-stderr "$RALPH" build -n 2 --skip-push --no-metrics
     [ "$status" -eq 0 ]
@@ -736,6 +739,7 @@ MOCK
 @test "footer drops the figures of a record it did not write" {
     [[ "$(id -u)" -ne 0 ]] || skip "root writes a read-only file"
     "$RALPH" init
+    seed_open_item
     seed_open_item
     create_backend_acting_on_call 2 'chmod a-w .ralph/logs/*/*/metrics.jsonl'
     PATH="$TEST_DIR/bin:$PATH" run --separate-stderr "$RALPH" build -n 2 --skip-push
@@ -752,6 +756,7 @@ create_wide_tool_backend() {
     cat > "$TEST_DIR/bin/claude" <<'MOCK'
 #!/usr/bin/env bash
 cat > /dev/null
+tick-open-item
 for i in $(seq 1 COUNT); do
     name=$(printf "Tool%0LENGTHd" "$i")
     echo '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t'"$i"'","name":"'"$name"'","input":{}}]}}'

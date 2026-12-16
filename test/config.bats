@@ -435,6 +435,7 @@ run_retro_with_config() {
     PATH="$TEST_DIR/bin:$PATH" run --separate-stderr "$RALPH" build -n 1 --skip-push
     [[ "$status" -eq 0 ]]
     [[ "$stderr" != *"→ Bash ls -la"* ]]
+    seed_open_item
     PATH="$TEST_DIR/bin:$PATH" run --separate-stderr "$RALPH" build -n 1 --skip-push --verbose
     [[ "$status" -eq 0 ]]
     [[ "$stderr" == *"→ Bash ls -la"* ]]
@@ -449,6 +450,7 @@ run_retro_with_config() {
     PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build -n 1 --skip-push
     [[ "$status" -eq 0 ]]
     [[ ! -d .ralph/logs ]]
+    seed_open_item
     PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build -n 1 --skip-push --metrics
     [[ "$status" -eq 0 ]]
     compgen -G '.ralph/logs/*/*/metrics.jsonl' >/dev/null
@@ -463,6 +465,7 @@ run_retro_with_config() {
     PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build -n 1 --no-metrics
     [[ "$status" -eq 0 ]]
     [[ "$output" != *"No 'origin' remote"* ]]
+    seed_open_item
     PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build -n 1 --no-metrics --push
     [[ "$status" -eq 0 ]]
     [[ "$output" == *"No 'origin' remote — skipping push."* ]]
@@ -528,6 +531,7 @@ run_retro_with_config() {
     [[ "$(card_row iterations "$stderr" build)" == "iterations: 1 headroom: 20% patience: 2 push: off" ]]
     [[ "$(card_row metrics "$stderr" build)" == "metrics: on "* ]]
     [[ "$(card_row quiet "$stderr" build)" == "quiet: off" ]]
+    seed_open_item
     PATH="$TEST_DIR/bin:$PATH" run --separate-stderr "$RALPH" build -n 1 --skip-push --no-metrics
     [[ "$status" -eq 0 ]]
     [[ "$(card_row metrics "$stderr" build)" == "metrics: off" ]]
@@ -546,7 +550,7 @@ run_retro_with_config() {
     require_yq_or_skip
     "$RALPH" init
     seed_open_item
-    create_streaming_backend
+    create_scripted_backend
     printf 'build:\n  iterations: 3\n' > ralph.yaml
     PATH="$TEST_DIR/bin:$PATH" run --separate-stderr "$RALPH" build --skip-push --no-metrics
     [[ "$status" -eq 0 ]]
@@ -595,7 +599,7 @@ run_retro_with_config() {
     require_yq_or_skip
     "$RALPH" init
     for _ in 1 2 3 4 5; do seed_open_item; done
-    create_streaming_backend
+    create_scripted_backend
     printf 'build:\n  noop_patience: 3\n' > ralph.yaml
     PATH="$TEST_DIR/bin:$PATH" run --separate-stderr "$RALPH" build --skip-push --no-metrics
     [[ "$status" -eq 1 ]]
