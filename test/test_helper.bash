@@ -91,11 +91,13 @@ create_gitignore() {
 #   MOCK_DELAY    seconds to sleep between events (default 0)
 #   MOCK_SENTINEL path to touch just before exiting (default: none)
 #   MOCK_EXIT     exit code (default 0)
+# Every call ticks one open item, so a build over N open items resolves its queue in N calls.
 create_streaming_backend() {
     mkdir -p "$TEST_DIR/bin"
     cat > "$TEST_DIR/bin/claude" <<'MOCK'
 #!/usr/bin/env bash
 cat > /dev/null
+tick-open-item
 # Snapshot $TMPDIR from inside the iteration: the per-run stream file only
 # exists while the backend runs, so a test cannot see it after the EXIT trap.
 [[ -n "${MOCK_TMP_LISTING:-}" ]] && ls -A "${TMPDIR:-/tmp}" > "$MOCK_TMP_LISTING"

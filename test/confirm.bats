@@ -8,6 +8,7 @@ setup_backend_mock() {
     cat > "$TEST_DIR/bin/claude" <<MOCK
 #!/usr/bin/env bash
 touch "$TEST_DIR/backend_ran"
+tick-open-item
 echo '{"type":"result","result":"done"}'
 MOCK
     chmod +x "$TEST_DIR/bin/claude"

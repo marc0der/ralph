@@ -351,7 +351,7 @@ MOCK
     git init --quiet nested
     local head
     head=$(git rev-parse HEAD)
-    create_review_noop_backend
+    create_streaming_backend
     PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build -n 1 --skip-push -y
     [[ "$status" -eq 0 ]]
     [[ "$(cat .ralph/cycle-base)" == ". $head"$'\n'"./nested -" ]]
@@ -364,7 +364,7 @@ MOCK
     printf -- '- [ ] **Open task**\n  Spec: specs/mock.md item 1\n' >> IMPLEMENTATION_PLAN.md
     mkdir -p .ralph
     echo ". earlier" > .ralph/cycle-base
-    create_review_noop_backend
+    create_streaming_backend
     PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build -n 1 --skip-push -y
     [[ "$status" -eq 0 ]]
     [[ "$(cat .ralph/cycle-base)" == ". earlier" ]]
