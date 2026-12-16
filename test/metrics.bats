@@ -249,7 +249,8 @@ MOCK
     printf -- '- [ ] one\n' > IMPLEMENTATION_PLAN.md
     create_noop_backend
 
-    PATH="$TEST_DIR/bin:$PATH" "$RALPH" build -n 1 --skip-push -y
+    PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build -n 1 --skip-push -y
+    [[ "$status" -eq 1 ]]
 
     local line
     line=$(tail -1 "$(latest_metrics_file)")
@@ -319,7 +320,8 @@ MOCK
     create_noop_backend
 
     PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build -n 1 --skip-push -y --no-metrics
-    [[ "$status" -eq 0 ]]
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"iteration limit 1 reached"* ]]
     [[ ! -d ".ralph/logs" ]]
 }
 
@@ -869,7 +871,7 @@ EOF
     printf '%s\n' '{"iteration":1}' > .ralph/metrics/r1/metrics.jsonl
 
     PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build -n 1 --skip-push -y
-    [[ "$status" -eq 0 ]]
+    [[ "$status" -eq 1 ]]
     [[ "$output" == *"Moved .ralph/metrics/ to .ralph/logs/."* ]]
     [[ ! -e .ralph/metrics ]]
     [[ -f .ralph/logs/r1/metrics.jsonl ]]
@@ -886,7 +888,7 @@ EOF
     printf '%s\n' '{"iteration":1}' > .ralph/metrics/r1/metrics.jsonl
 
     PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build -n 1 --skip-push -y --no-metrics
-    [[ "$status" -eq 0 ]]
+    [[ "$status" -eq 1 ]]
     [[ "$output" != *"Moved .ralph/metrics/"* ]]
     [[ -f .ralph/metrics/r1/metrics.jsonl ]]
     [[ ! -e .ralph/logs ]]
@@ -906,7 +908,7 @@ MOCK
     chmod +x "$TEST_DIR/bin/mv"
 
     PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build -n 1 --skip-push -y
-    [[ "$status" -eq 0 ]]
+    [[ "$status" -eq 1 ]]
     [[ "$output" == *"Warning: cannot move .ralph/metrics/ to .ralph/logs/."* ]]
     [[ -f .ralph/metrics/r1/metrics.jsonl ]]
     local builds=(.ralph/logs/*/build)
@@ -928,9 +930,10 @@ MOCK
     PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build -n 1 --skip-push -y
     rm -f .ralph/logs
 
-    [[ "$status" -eq 0 ]]
+    [[ "$status" -eq 1 ]]
     [[ "$output" == *"metrics disabled for this run"* ]]
     [[ "$output" == *"Nothing to do."* ]]
+    [[ "$output" == *"iteration limit 1 reached"* ]]
 }
 
 # The tee branch is a second, distinct write site for the raw stream: under
@@ -1168,7 +1171,8 @@ MOCK
     printf -- '- [ ] one\n' > IMPLEMENTATION_PLAN.md
     create_noop_backend
 
-    PATH="$TEST_DIR/bin:$PATH" "$RALPH" build -n 1 --skip-push -y
+    PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build -n 1 --skip-push -y
+    [[ "$status" -eq 1 ]]
 
     local line
     line=$(tail -1 "$(latest_metrics_file)")
