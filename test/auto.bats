@@ -281,6 +281,27 @@ output_line_after() {
     [[ "$output" == *"auto --resume"* ]]
 }
 
+@test "the Re-run line shell-quotes the goal so it parses back to it" {
+    create_committing_backend
+    MOCK_EXIT=3 PATH="$TEST_DIR/bin:$PATH" DEVCONTAINER=true run "$RALPH" auto --skip-push --no-metrics -g "it's a goal"
+    [[ "$status" -eq 1 ]]
+    local rerun
+    rerun=$(output_line_after 'Re-run: ')
+    [[ "$rerun" == *" auto --resume -g it\\'s\\ a\\ goal" ]]
+    local -a words
+    eval "words=($rerun)"
+    [[ "${words[$((${#words[@]} - 1))]}" == "it's a goal" ]]
+}
+
+@test "the Re-run line quotes the script path and ends with --force" {
+    create_committing_backend
+    mkdir "$TEST_DIR/my bin"
+    cp "$RALPH" "$TEST_DIR/my bin/ralph"
+    MOCK_EXIT=3 PATH="$TEST_DIR/bin:$PATH" run "$TEST_DIR/my bin/ralph" auto --force --skip-push --no-metrics -g "the goal"
+    [[ "$status" -eq 1 ]]
+    [[ "$(output_line_after 'Re-run: ')" == *"my\\ bin/ralph auto --resume -g the\\ goal --force" ]]
+}
+
 # --- Phase-2 template precondition ------------------------------------------
 
 @test "phase 2 fails the lifecycle when the plan template is missing, naming file and templates dir" {
