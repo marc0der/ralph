@@ -243,8 +243,18 @@ expect_phase4_repaired() {
     [[ "$(output_line_after 'rerun review once with: ')" == *" auto --resume -g the\\ goal" ]]
     [[ "$output" == *"5 review    refused — 2 open items remain"* ]]
     [[ "$output" == *"6 fix       not reached"* ]]
-    [[ "$(<IMPLEMENTATION_PLAN.md)" != *"mock-review-finding"* ]]
     grep -q '^phase=5$' .ralph/auto-state
+}
+
+@test "phase 5 refusal over an open item launches no review child" {
+    write_stub_ralph "touch '$TEST_DIR/child-ran'"
+    seed_resume_state 5
+    seed_shipped_item
+    seed_open_item
+    resume_auto_over_stub
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"5 review    refused — 1 open items remain"* ]]
+    [[ ! -e "$TEST_DIR/child-ran" ]]
 }
 
 @test "phase 5 refuses an open item before it checks for shipped items" {
