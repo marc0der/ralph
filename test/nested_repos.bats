@@ -50,31 +50,6 @@ MOCK
     chmod +x "$TEST_DIR/bin/claude"
 }
 
-# Mock backend that sources $TEST_DIR/script/<n> on iteration n, using the
-# CALL_LOG counter idiom from pipeline.bats. Register snippets with
-# on_iteration; an iteration with no snippet does nothing.
-create_scripted_backend() {
-    mkdir -p "$TEST_DIR/bin" "$TEST_DIR/script"
-    cat > "$TEST_DIR/bin/claude" <<MOCK
-#!/usr/bin/env bash
-cat > /dev/null
-CALL_LOG="$TEST_DIR/call_count"
-count=0
-[[ -f "\$CALL_LOG" ]] && count=\$(cat "\$CALL_LOG")
-count=\$((count + 1))
-echo "\$count" > "\$CALL_LOG"
-[[ -f "$TEST_DIR/script/\$count" ]] && . "$TEST_DIR/script/\$count"
-echo '{"type":"result","result":"done"}'
-MOCK
-    chmod +x "$TEST_DIR/bin/claude"
-}
-
-# Register the snippet for iteration $1.
-on_iteration() {
-    local n="$1"; shift
-    printf '%s\n' "$*" > "$TEST_DIR/script/$n"
-}
-
 # --- Core detection ---
 
 @test "a commit in a nested repository prevents the 2-noop exit" {
