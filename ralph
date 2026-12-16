@@ -3550,7 +3550,7 @@ cmd_auto() {
                     phase_state[phase_num]="skipped — no shipped items"; continue
                 elif [[ ! -f "$CYCLE_BASE_FILE" ]]; then
                     echo "Error: .ralph/cycle-base is missing; review cannot bound the cycle's work." >&2
-                    echo "Re-run: $(auto_resume_command)" >&2
+                    echo "Restore .ralph/cycle-base, then run: $(auto_resume_command)" >&2
                     fail_phase "failed — .ralph/cycle-base is missing" 1
                 fi ;;
             7)

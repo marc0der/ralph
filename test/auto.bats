@@ -287,7 +287,7 @@ expect_phase4_repaired() {
     run_auto --resume --skip-push --no-metrics
     [[ "$status" -eq 1 ]]
     [[ "$output" == *"Error: .ralph/cycle-base is missing; review cannot bound the cycle's work."* ]]
-    [[ "$(output_line_after 'Re-run: ')" == *" auto --resume -g the\\ goal" ]]
+    [[ "$(output_line_after 'Restore .ralph/cycle-base, then run: ')" == *" auto --resume -g the\\ goal" ]]
     [[ "$output" == *"5 review    failed — .ralph/cycle-base is missing"* ]]
     [[ "$output" == *"6 fix       not reached"* ]]
     grep -q '^phase=5$' .ralph/auto-state
