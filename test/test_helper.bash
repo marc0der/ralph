@@ -202,6 +202,7 @@ add_bare_origin() {
 #   MOCK_RETRO_EXIT   exit code of the retro pass only, overriding MOCK_EXIT
 #   MOCK_NO_COMMIT    build ticks and logs progress but commits nothing
 #   MOCK_BUILD_IDLE   build changes nothing
+#   MOCK_RM_PROGRESS  mode (plan, build, review or retro) whose pass deletes PROGRESS.md
 create_committing_backend() {
     mkdir -p "$TEST_DIR/bin"
     cat > "$TEST_DIR/bin/claude" <<'MOCK'
@@ -209,9 +210,11 @@ create_committing_backend() {
 prompt=$(cat)
 plan=IMPLEMENTATION_PLAN.md
 if echo "$prompt" | grep -qi 'plan prompt'; then
+    mode=plan
     grep -q 'mock-planned-item' "$plan" 2>/dev/null || \
         printf -- '- [ ] **mock-planned-item**\n  Spec: specs/mock.md item 1\n' >> "$plan"
 elif echo "$prompt" | grep -qi 'build prompt'; then
+    mode=build
     if [[ -z "${MOCK_BUILD_IDLE:-}" ]]; then
         # Retro hard-stops without a dated entry, which init's template never holds.
         printf '### [2026-11-14 10:00] — Mock build\n\n**Summary:** Built.\n' >> PROGRESS.md
@@ -223,13 +226,16 @@ elif echo "$prompt" | grep -qi 'build prompt'; then
         fi
     fi
 elif echo "$prompt" | grep -qi 'review prompt'; then
+    mode=review
     if [[ -z "${MOCK_REVIEW_NOOP:-}" ]]; then
         grep -q 'mock-review-finding' "$plan" 2>/dev/null || \
             echo '- [ ] **mock-review-finding**' >> "$plan"
     fi
 elif echo "$prompt" | grep -qi 'retro prompt'; then
+    mode=retro
     exit_code="${MOCK_RETRO_EXIT:-}"
 fi
+[[ -z "${MOCK_RM_PROGRESS:-}" || "${mode:-}" != "$MOCK_RM_PROGRESS" ]] || rm -f PROGRESS.md
 echo '{"type":"assistant","message":{"content":[{"type":"text","text":"done here"}]}}'
 echo '{"type":"result","subtype":"success","duration_ms":1,"duration_api_ms":1,"num_turns":1,"result":"done here","session_id":"s1","total_cost_usd":0.0,"usage":{"input_tokens":1,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":1}}'
 exit "${exit_code:-${MOCK_EXIT:-0}}"
