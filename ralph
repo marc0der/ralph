@@ -3486,11 +3486,12 @@ cmd_auto() {
 
         # Guards read the plan as it stands on disk right now, never a decision
         # made earlier in the run. build (4) and fix (6) need both artifacts and an
-        # open item; review (5) needs both artifacts, a shipped item, no open
+        # open item; review (5) needs both artifacts, no open item, a shipped
         # item, and a cycle base. The guards mirror the hard stops in
         # require_open_items and require_review_preconditions, so auto never
         # starts a child that exits 1 on a gate. A guarded-out phase is
-        # skipped, but a missing artifact fails the phase
+        # skipped, but a missing artifact fails the phase and review over open
+        # items or without a cycle base fails it too
         # (specs/032-build-completion.md §3.3). Plan (3) mirrors require_fresh_cycle as a
         # refusal instead: only --resume can reach it over a stale base. It
         # also mirrors require_clean_specs and require_attached_spec_repos, and
@@ -3523,12 +3524,18 @@ cmd_auto() {
                 fi ;;
             5)
                 require_phase_artifacts
-                if ! have_shipped_items; then
+                if have_open_items; then
+                    local open_left
+                    open_left=$(count_plan_items '^- \[ \]')
+                    echo "Error: review found $open_left open items: findings or un-ticks left by the failed review pass." >&2
+                    echo "Remove them or restore IMPLEMENTATION_PLAN.md, then rerun review once with: $(auto_resume_command)" >&2
+                    fail_phase "refused — $open_left open items remain" 1
+                elif ! have_shipped_items; then
                     phase_state[phase_num]="skipped — no shipped items"; continue
-                elif have_open_items; then
-                    phase_state[phase_num]="skipped — $(count_plan_items '^- \[ \]') open items remain"; continue
                 elif [[ ! -f "$CYCLE_BASE_FILE" ]]; then
-                    phase_state[phase_num]="skipped — no cycle base"; continue
+                    echo "Error: .ralph/cycle-base is missing; review cannot bound the cycle's work." >&2
+                    echo "Re-run: $(auto_resume_command)" >&2
+                    fail_phase "failed — .ralph/cycle-base is missing" 1
                 fi ;;
             7)
                 if ! have_progress_entries; then
