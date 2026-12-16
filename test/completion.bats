@@ -242,3 +242,122 @@ metrics_line() {
     [[ "$output" == *"no progress for 2 consecutive iterations"* ]]
     [[ "$output" == *"Completed 4 iterations"* ]]
 }
+
+# --- Completion stop and its failure paths ---
+
+# Register tick-open-item for iterations 1 to $1: each pass resolves one item and commits nothing.
+tick_iterations() {
+    local i
+    for ((i = 1; i <= $1; i++)); do
+        on_iteration "$i" "tick-open-item"
+    done
+}
+
+@test "five commitless ticks resolve the queue without an extra call or a commit" {
+    "$RALPH" init
+    seed_items 5
+    create_scripted_backend
+    tick_iterations 5
+    local head_before
+    head_before=$(git rev-parse HEAD)
+
+    PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --skip-push
+    [ "$status" -eq 0 ]
+    [[ "$(<"$TEST_DIR/call_count")" == "5" ]]
+    [[ "$output" == *"Queue resolved after 5 iterations"* ]]
+    [[ "$output" == *"Metrics recorded:"* ]]
+    [[ "$(git rev-parse HEAD)" == "$head_before" ]]
+}
+
+@test "-n 5 over two ticking items stops after two calls" {
+    "$RALPH" init
+    seed_items 2
+    create_scripted_backend
+    tick_iterations 2
+
+    PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build -n 5 --skip-push
+    [ "$status" -eq 0 ]
+    [[ "$(<"$TEST_DIR/call_count")" == "2" ]]
+    [[ "$output" == *"Queue resolved after 2 iterations"* ]]
+}
+
+@test "build.iterations: 5 over two ticking items stops after two calls" {
+    require_yq_or_skip
+    "$RALPH" init
+    seed_items 2
+    printf 'build:\n  iterations: 5\n' > ralph.yaml
+    create_scripted_backend
+    tick_iterations 2
+
+    PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --skip-push
+    [ "$status" -eq 0 ]
+    [[ "$(<"$TEST_DIR/call_count")" == "2" ]]
+    [[ "$output" == *"Queue resolved after 2 iterations"* ]]
+}
+
+@test "an idle pass then a tick of the last item resolves the queue" {
+    "$RALPH" init
+    seed_items 1
+    create_scripted_backend
+    on_iteration 2 "tick-open-item"
+
+    PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --skip-push
+    [ "$status" -eq 0 ]
+    [[ "$(<"$TEST_DIR/call_count")" == "2" ]]
+    [[ "$output" == *"Queue resolved after 2 iterations"* ]]
+}
+
+@test "a pass that ticks the last item and deletes PROGRESS.md fails and names it" {
+    "$RALPH" init
+    seed_items 1
+    create_scripted_backend
+    on_iteration 1 "tick-open-item; rm -f PROGRESS.md"
+
+    PATH="$TEST_DIR/bin:$PATH" run --separate-stderr "$RALPH" build --skip-push
+    [ "$status" -eq 1 ]
+    [[ "$(<"$TEST_DIR/call_count")" == "1" ]]
+    # shellcheck disable=SC2154  # set by bats `run --separate-stderr`, not by this script
+    [[ "$stderr" == *"Error: build stopped: PROGRESS.md is missing after iteration 1."* ]]
+    [[ "$output" != *"Queue resolved"* ]]
+}
+
+@test "a pass that ticks the last item and deletes the plan fails and names it" {
+    "$RALPH" init
+    seed_items 1
+    create_scripted_backend
+    on_iteration 1 "tick-open-item; rm -f IMPLEMENTATION_PLAN.md"
+
+    PATH="$TEST_DIR/bin:$PATH" run --separate-stderr "$RALPH" build --skip-push
+    [ "$status" -eq 1 ]
+    [[ "$(<"$TEST_DIR/call_count")" == "1" ]]
+    # shellcheck disable=SC2154  # set by bats `run --separate-stderr`, not by this script
+    [[ "$stderr" == *"Error: build stopped: IMPLEMENTATION_PLAN.md is missing after iteration 1."* ]]
+    # shellcheck disable=SC2154  # set by bats `run --separate-stderr`, not by this script
+    [[ "$stderr" != *"cat:"* ]]
+    [[ "$output" != *"Queue resolved"* ]]
+}
+
+@test "a pass that ticks the last item and exits 3 keeps the backend failure" {
+    "$RALPH" init
+    seed_items 1
+    create_scripted_backend
+    on_iteration 1 "tick-open-item; exit 3"
+
+    PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --skip-push
+    [ "$status" -eq 3 ]
+    [[ "$output" == *"backend command failed"* ]]
+    [[ "$output" != *"Queue resolved"* ]]
+}
+
+@test "a tick and commit that fails to push keeps the push failure" {
+    "$RALPH" init
+    seed_items 1
+    create_scripted_backend
+    on_iteration 1 "tick-open-item; echo built > built.txt; git add built.txt; git commit -q -m built"
+    git remote add origin "$TEST_DIR/not-a-repo"
+
+    PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"Push failed:"* ]]
+    [[ "$output" != *"Queue resolved"* ]]
+}
