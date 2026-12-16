@@ -140,6 +140,15 @@ seed_open_item() {
     echo "- [ ] **Task**" >> IMPLEMENTATION_PLAN.md
 }
 
+# Helper: append N open items (default 5) with distinct titles. An item is identified by its
+# title, so identical titles would let one tick make every later idle pass look resolved.
+seed_items() {
+    local i
+    for ((i = 1; i <= ${1:-5}; i++)); do
+        echo "- [ ] **Task $i**" >> IMPLEMENTATION_PLAN.md
+    done
+}
+
 # Helper: append one real shipped item to the plan. Review hard-stops unless the
 # plan holds at least one `- [x]` item and no `- [ ]` item, so a review or
 # lifecycle test that wants phase 5/6 to run must seed a shipped item.

@@ -10,15 +10,6 @@ load test_helper
 # --dry-run cannot exercise any of this — the whole early-exit block is wrapped
 # in `if ! $dry_run` — so every test runs a mock backend.
 
-# Seed a plan with N open items. Build sizes its loop at ceil(N * 1.2), so
-# 3 items give 4 iterations: enough room for an early exit to be visible.
-seed_items() {
-    local i
-    for ((i = 1; i <= ${1:-3}; i++)); do
-        echo "- [ ] **Task $i**" >> IMPLEMENTATION_PLAN.md
-    done
-}
-
 # Replaces the helper's teardown, so it must remove $TEST_DIR as well.
 teardown() {
     rm -rf "$TEST_DIR"

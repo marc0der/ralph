@@ -155,15 +155,6 @@ write_plan() {
 
 # --- Resolution counts as build progress ---
 
-# Seed N open items with distinct titles: an item is identified by its title,
-# so identical titles would let one tick make every later idle pass look resolved.
-seed_items() {
-    local i
-    for ((i = 1; i <= ${1:-5}; i++)); do
-        echo "- [ ] **Task $i**" >> IMPLEMENTATION_PLAN.md
-    done
-}
-
 # Print line $2 of the metrics file of phase folder $1 under the run's logs.
 metrics_line() {
     local files=(.ralph/logs/*/"$1"/metrics.jsonl)
