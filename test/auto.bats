@@ -26,6 +26,12 @@ seed_resume_state() {
     printf 'phase=%s\nphase_name=x\nchild_exit=1\nfailed_at=x\n' "$phase" > .ralph/auto-state
 }
 
+# The rest of the first output line that follows the given text.
+output_line_after() {
+    local rest="${output#*"$1"}"
+    printf '%s\n' "${rest%%$'\n'*}"
+}
+
 # --- CLI acceptance, help, guard, -n rejection ------------------------------
 
 @test "auto --help lists the mode and its options" {
@@ -409,7 +415,7 @@ seed_resume_state() {
     MOCK_REVIEW_NOOP=1 PATH="$TEST_DIR/bin:$PATH" DEVCONTAINER=true run "$RALPH" auto --skip-push --no-metrics -g "the goal"
     [[ "$status" -eq 1 ]]
     [[ "$output" == *"specs/ has uncommitted changes in ."* ]]
-    [[ "$output" == *"then run 'ralph auto --resume'"* ]]
+    [[ "$(output_line_after 'Commit or stash them, then run: ')" == *" auto --resume -g the\\ goal" ]]
     [[ "$output" == *"2 init      ran"* ]]
     run ! grep -q 'mock-planned-item' IMPLEMENTATION_PLAN.md
     grep -q '^phase=3$' .ralph/auto-state
@@ -437,7 +443,7 @@ seed_resume_state() {
     MOCK_REVIEW_NOOP=1 PATH="$TEST_DIR/bin:$PATH" DEVCONTAINER=true run "$RALPH" auto --skip-push --no-metrics -g "the goal"
     [[ "$status" -eq 1 ]]
     [[ "$output" == *"Error: . is on a detached HEAD."* ]]
-    [[ "$output" == *"Check out a branch, then run 'ralph auto --resume'."* ]]
+    [[ "$(output_line_after 'Check out a branch, then run: ')" == *" auto --resume -g the\\ goal" ]]
     [[ "$output" == *"3 plan      refused — detached HEAD"* ]]
     run ! grep -q 'mock-planned-item' IMPLEMENTATION_PLAN.md
     grep -q '^phase=3$' .ralph/auto-state
