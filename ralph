@@ -1062,11 +1062,23 @@ resolved_item_titles() {
     plan_item_titles 'x~'
 }
 
-# Count the non-empty titles in $1 that are now resolved, e.g. open_item_titles output.
+# $1 and $2 are earlier open and resolved title snapshots; a title resolves min(open lost, resolved gained) times.
 count_resolved_items() {
-    awk 'NR == FNR { resolved[$0] = 1; next }
-        NF && ($0 in resolved) { n++ }
-        END { print n + 0 }' <(resolved_item_titles) <(printf '%s\n' "$1")
+    {
+        printf '%s\n' "$1" | sed 's/^/open_before /'
+        printf '%s\n' "$2" | sed 's/^/resolved_before /'
+        open_item_titles | sed 's/^/open_after /'
+        resolved_item_titles | sed 's/^/resolved_after /'
+    } | awk 'NF < 2 { next }
+        { title = substr($0, length($1) + 2); seen[$1, title]++; titles[title] = 1 }
+        END {
+            for (t in titles) {
+                fall = seen["open_before", t] - seen["open_after", t]
+                rise = seen["resolved_after", t] - seen["resolved_before", t]
+                if (fall > 0 && rise > 0) n += (fall < rise ? fall : rise)
+            }
+            print n + 0
+        }'
 }
 
 # The template's exemplar heading carries the literal YYYY-MM-DD, so it never matches.
@@ -2612,9 +2624,10 @@ cmd_loop() {
         write_cycle_base
     fi
 
-    local start_open_titles=""
+    local start_open_titles="" start_resolved_titles=""
     if [[ "$mode" == "build" ]]; then
         start_open_titles=$(open_item_titles)
+        start_resolved_titles=$(resolved_item_titles)
     fi
 
     local run_start=0
@@ -2658,9 +2671,10 @@ cmd_loop() {
             plan_done_before=$(plan_items_body | grep -c '^- \[x\]' || true)
         fi
 
-        local open_titles_before=""
+        local open_titles_before="" resolved_titles_before=""
         if [[ "$mode" == "build" ]]; then
             open_titles_before=$(open_item_titles)
+            resolved_titles_before=$(resolved_item_titles)
         fi
 
         local prompt
@@ -2979,7 +2993,7 @@ cmd_loop() {
                 fi
             else
                 local resolved_count
-                resolved_count=$(count_resolved_items "$open_titles_before")
+                resolved_count=$(count_resolved_items "$open_titles_before" "$resolved_titles_before")
                 if [[ "$state_before" == "$state_after" && "$resolved_count" -eq 0 ]]; then
                     noop_override=true
                 else
@@ -3099,7 +3113,7 @@ cmd_loop() {
                 elif ! have_open_items; then
                     stop_reason=resolved
                     removed_count=$(( $(awk 'NF { n++ } END { print n + 0 }' <<<"$start_open_titles") \
-                        - $(count_resolved_items "$start_open_titles") ))
+                        - $(count_resolved_items "$start_open_titles" "$start_resolved_titles") ))
                     [[ $removed_count -eq 0 ]] || stop_reason=removed
                 fi
                 [[ -z "$stop_reason" ]] || break
