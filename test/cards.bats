@@ -463,27 +463,17 @@ load test_helper
 }
 
 @test "headline says no open item when the plan holds none at the iteration start" {
-    "$RALPH" init
-    printf -- '# Implementation Plan\n\n## Items\n\n- [ ] **Only task**\n' > IMPLEMENTATION_PLAN.md
-    create_committing_backend
-    PATH="$TEST_DIR/bin:$PATH" run --separate-stderr "$RALPH" build -n 2 --skip-push --no-metrics
+    printf -- '# Implementation Plan\n\n## Items\n\n- [x] **Only task**\n' > IMPLEMENTATION_PLAN.md
+    run --separate-stderr ralph_fn iteration_headline build ""
     [ "$status" -eq 0 ]
-    [[ "$output" == *"── 2/2 ── "*$'\n▶ next: no open item\n'* ]]
+    [ "$output" = "▶ next: no open item" ]
 }
 
 @test "headline says no open item and prints no cat error for a deleted plan" {
-    "$RALPH" init
-    printf -- '# Implementation Plan\n\n## Items\n\n- [ ] **Only task**\n' > IMPLEMENTATION_PLAN.md
-    mkdir -p "$TEST_DIR/bin"
-    cat > "$TEST_DIR/bin/claude" <<'MOCK'
-#!/usr/bin/env bash
-cat > /dev/null
-rm -f IMPLEMENTATION_PLAN.md
-echo '{"type":"result","subtype":"success","result":"done","usage":{"input_tokens":1,"output_tokens":1}}'
-MOCK
-    chmod +x "$TEST_DIR/bin/claude"
-    PATH="$TEST_DIR/bin:$PATH" run --separate-stderr "$RALPH" build -n 2 --skip-push --no-metrics
-    [[ "$output" == *"── 2/2 ── "*$'\n▶ next: no open item\n'* ]]
+    rm -f IMPLEMENTATION_PLAN.md
+    run --separate-stderr ralph_fn iteration_headline build ""
+    [ "$status" -eq 0 ]
+    [ "$output" = "▶ next: no open item" ]
     [[ "$stderr" != *"cat:"* ]]
 }
 

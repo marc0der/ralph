@@ -2541,6 +2541,7 @@ cmd_loop() {
     local iteration=0
     local consecutive_noops=0
     local stop_reason=""
+    local missing_artifact=""
 
     # Relay backend stderr, wrapping it in markers unless --quiet is passed.
     #
@@ -3064,10 +3065,11 @@ cmd_loop() {
                 "$($metrics_written && metrics_tool_list "$metrics_file")"
         fi
 
-        # Early exit. Build mode watches every git repository beneath the
+        # Early exit. Build mode stops at once when no open item remains, even
+        # under -n. It also watches every git repository beneath the
         # workspace and the plan's open items, and stops after noop_patience
         # iterations that move neither; -n or the section's iterations
-        # disables the exit.
+        # disables that exit.
         # Plan commits nothing, and Ralph commits its specs only when the run
         # ends, so it watches the plan artifacts instead. A pass that changes nothing has
         # converged, and there is no second-chance iteration to wait for: -n caps
@@ -3079,15 +3081,28 @@ cmd_loop() {
                     echo -e "\n$(convergence_message "$iteration")"
                     break
                 fi
-            elif ! $hard_override; then
-                if [[ "$noop_override" == true ]]; then
-                    consecutive_noops=$((consecutive_noops + 1))
-                    if [[ $consecutive_noops -ge $noop_patience ]]; then
-                        stop_reason=patience
-                        break
+            else
+                if [[ ! -f IMPLEMENTATION_PLAN.md ]]; then
+                    stop_reason=missing
+                    missing_artifact=IMPLEMENTATION_PLAN.md
+                elif [[ ! -f PROGRESS.md ]]; then
+                    stop_reason=missing
+                    missing_artifact=PROGRESS.md
+                elif ! have_open_items; then
+                    stop_reason=resolved
+                fi
+                [[ -z "$stop_reason" ]] || break
+
+                if ! $hard_override; then
+                    if [[ "$noop_override" == true ]]; then
+                        consecutive_noops=$((consecutive_noops + 1))
+                        if [[ $consecutive_noops -ge $noop_patience ]]; then
+                            stop_reason=patience
+                            break
+                        fi
+                    else
+                        consecutive_noops=0
                     fi
-                else
-                    consecutive_noops=0
                 fi
             fi
         fi
@@ -3106,16 +3121,21 @@ cmd_loop() {
         echo -e "\nReview filed $findings findings. Reviewed $specs specs and $changed changed files."
     fi
 
-    if [[ "$stop_reason" == "patience" ]]; then
-        echo "Error: $section stopped with $(count_plan_items '^- \[ \]') open items: no progress for $noop_patience consecutive iterations." >&2
-    fi
+    case "$stop_reason" in
+        patience)
+            echo "Error: $section stopped with $(count_plan_items '^- \[ \]') open items: no progress for $noop_patience consecutive iterations." >&2 ;;
+        missing)
+            echo "Error: $section stopped: $missing_artifact is missing after iteration $iteration." >&2 ;;
+        resolved)
+            echo "Queue resolved after $iteration iterations; $(count_plan_items '^- \[~\]') items remain blocked or superseded [~]." ;;
+    esac
 
     echo -e "\nCompleted $iteration iterations."
     if $metrics_enabled && [[ -s "$metrics_file" ]]; then
         echo "Metrics recorded: $metrics_file (summarise with 'ralph metrics')"
     fi
 
-    [[ -z "$stop_reason" ]] || exit 1
+    [[ -z "$stop_reason" || "$stop_reason" == "resolved" ]] || exit 1
 }
 
 utc_now() {
