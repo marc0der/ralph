@@ -405,6 +405,62 @@ tick_iterations() {
     [[ "$stderr" != *"unresolved"* ]]
 }
 
+@test "a deletion then a tick of the last item fails and names the removal" {
+    "$RALPH" init
+    seed_items 2
+    create_scripted_backend
+    on_iteration 1 "sed -i.bak '/Task 1/d' IMPLEMENTATION_PLAN.md; rm -f IMPLEMENTATION_PLAN.md.bak"
+    on_iteration 2 "tick-open-item"
+
+    PATH="$TEST_DIR/bin:$PATH" run --separate-stderr "$RALPH" build --skip-push
+    [ "$status" -eq 1 ]
+    [[ "$(<"$TEST_DIR/call_count")" == "2" ]]
+    # shellcheck disable=SC2154  # set by bats `run --separate-stderr`, not by this script
+    [[ "$stderr" == *"Error: build emptied its queue but removed 1 open items unresolved."* ]]
+    [[ "$output" != *"Queue resolved"* ]]
+}
+
+@test "a pass that deletes two open items names both removals" {
+    "$RALPH" init
+    seed_items 2
+    create_scripted_backend
+    on_iteration 1 "sed -i.bak '/Task [12]/d' IMPLEMENTATION_PLAN.md; rm -f IMPLEMENTATION_PLAN.md.bak"
+
+    PATH="$TEST_DIR/bin:$PATH" run --separate-stderr "$RALPH" build --skip-push
+    [ "$status" -eq 1 ]
+    # shellcheck disable=SC2154  # set by bats `run --separate-stderr`, not by this script
+    [[ "$stderr" == *"Error: build emptied its queue but removed 2 open items unresolved."* ]]
+}
+
+@test "-n 3 over a pass that deletes the only item fails and names the removal" {
+    "$RALPH" init
+    seed_items 1
+    create_scripted_backend
+    on_iteration 1 "sed -i.bak '/Task 1/d' IMPLEMENTATION_PLAN.md; rm -f IMPLEMENTATION_PLAN.md.bak"
+
+    PATH="$TEST_DIR/bin:$PATH" run --separate-stderr "$RALPH" build -n 3 --skip-push
+    [ "$status" -eq 1 ]
+    [[ "$(<"$TEST_DIR/call_count")" == "1" ]]
+    # shellcheck disable=SC2154  # set by bats `run --separate-stderr`, not by this script
+    [[ "$stderr" == *"Error: build emptied its queue but removed 1 open items unresolved."* ]]
+    [[ "$output" != *"Queue resolved"* ]]
+}
+
+@test "two [x] and one [~] resolution report one blocked item" {
+    "$RALPH" init
+    seed_items 3
+    create_scripted_backend
+    on_iteration 1 "tick-open-item"
+    on_iteration 2 "tick-open-item '~'"
+    on_iteration 3 "tick-open-item"
+
+    PATH="$TEST_DIR/bin:$PATH" run --separate-stderr "$RALPH" build --skip-push
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"Queue resolved after 3 iterations; 1 items remain blocked or superseded"* ]]
+    # shellcheck disable=SC2154  # set by bats `run --separate-stderr`, not by this script
+    [[ "$stderr" != *"unresolved"* ]]
+}
+
 @test "a removal error in fix names the fix phase" {
     "$RALPH" init
     seed_items 1
