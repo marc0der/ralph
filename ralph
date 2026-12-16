@@ -3337,6 +3337,22 @@ cmd_auto() {
         fi
         printf '%s\n' "$command"
     }
+    fail_phase() {
+        phase_state[phase_num]=$1
+        write_auto_state "$phase_num" "$phase" "$2" "${run_dir:-$recorded_run}"
+        auto_report
+        exit 1
+    }
+    require_phase_artifacts() {
+        local file
+        for file in IMPLEMENTATION_PLAN.md PROGRESS.md; do
+            if [[ ! -f $file ]]; then
+                echo "Error: $file is missing at phase $phase_num $phase." >&2
+                echo "Restore it, then run: $(auto_resume_command)" >&2
+                fail_phase "failed — $file is missing" 1
+            fi
+        done
+    }
     # Interrupt (§5). Ctrl-C reaches the whole process group, so the child exits
     # 130 under its own trap and auto records the phase in flight, prints the
     # report and exits 130. A signal to auto alone defers until the child
@@ -3474,7 +3490,8 @@ cmd_auto() {
         # item, and a cycle base. The guards mirror the hard stops in
         # require_open_items and require_review_preconditions, so auto never
         # starts a child that exits 1 on a gate. A guarded-out phase is
-        # skipped, not an abort. Plan (3) mirrors require_fresh_cycle as a
+        # skipped, but a missing artifact fails the phase
+        # (specs/032-build-completion.md §3.3). Plan (3) mirrors require_fresh_cycle as a
         # refusal instead: only --resume can reach it over a stale base. It
         # also mirrors require_clean_specs and require_attached_spec_repos, and
         # records the state file so --resume continues once the operator has
@@ -3489,32 +3506,24 @@ cmd_auto() {
                 fi
                 local dirty_repo
                 if dirty_repo=$(have_dirty_specs); then
-                    phase_state[phase_num]="refused — specs/ has uncommitted changes"
-                    write_auto_state "$phase_num" "$phase" 1 "${run_dir:-$recorded_run}"
                     echo "Error: specs/ has uncommitted changes in $dirty_repo." >&2
                     echo "Commit or stash them, then run: $(auto_resume_command)" >&2
-                    auto_report
-                    exit 1
+                    fail_phase "refused — specs/ has uncommitted changes" 1
                 fi
                 local detached_repo
                 if detached_repo=$(have_detached_spec_repo); then
-                    phase_state[phase_num]="refused — detached HEAD"
-                    write_auto_state "$phase_num" "$phase" 1 "${run_dir:-$recorded_run}"
                     echo "Error: $detached_repo is on a detached HEAD." >&2
                     echo "Check out a branch, then run: $(auto_resume_command)" >&2
-                    auto_report
-                    exit 1
+                    fail_phase "refused — detached HEAD" 1
                 fi ;;
             4|6)
-                if [[ ! -f IMPLEMENTATION_PLAN.md || ! -f PROGRESS.md ]]; then
-                    phase_state[phase_num]="skipped — no plan artifacts"; continue
-                elif ! have_open_items; then
+                require_phase_artifacts
+                if ! have_open_items; then
                     phase_state[phase_num]="skipped — no open items"; continue
                 fi ;;
             5)
-                if [[ ! -f IMPLEMENTATION_PLAN.md || ! -f PROGRESS.md ]]; then
-                    phase_state[phase_num]="skipped — no plan artifacts"; continue
-                elif ! have_shipped_items; then
+                require_phase_artifacts
+                if ! have_shipped_items; then
                     phase_state[phase_num]="skipped — no shipped items"; continue
                 elif have_open_items; then
                     phase_state[phase_num]="skipped — $(count_plan_items '^- \[ \]') open items remain"; continue
