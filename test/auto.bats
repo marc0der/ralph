@@ -210,15 +210,14 @@ seed_resume_state() {
     [[ "$output" == *"4 build     skipped — no open items"* ]]
 }
 
-@test "phase 6 is skipped with 'no plan artifacts' when PROGRESS.md vanishes mid-run" {
-    # The 4/6/5 guards read the tree afresh each phase. A build that removes
-    # PROGRESS.md leaves phase 6's guard naming plan artifacts, not only the plan.
+@test "phase 4 fails when PROGRESS.md vanishes mid-build" {
     create_committing_backend
-    # Wrap the mock: after a build commit, drop PROGRESS.md so phase 6 guards out.
+    # Wrap the mock: after a build commit, drop PROGRESS.md so the build stops on the missing artifact.
     sed -i.bak 's#git commit -q -m "mock build commit" >/dev/null 2>&1#&; rm -f PROGRESS.md#' "$TEST_DIR/bin/claude"
     rm -f "$TEST_DIR/bin/claude.bak"
     run_auto --skip-push --no-metrics
-    [[ "$output" == *"6 fix       skipped — no plan artifacts"* ]]
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"4 build     failed — exit 1"* ]]
 }
 
 @test "phase 6 runs ralph fix, which reads the fix section" {
