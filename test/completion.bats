@@ -48,8 +48,9 @@ write_plan() {
 @test "count_resolved_items counts an open title that is now [x]" {
     write_plan '- [ ] **A**' '- [ ] **B**'
     before=$(ralph_fn open_item_titles)
+    resolved=$(ralph_fn resolved_item_titles)
     write_plan '- [x] **A**' '- [ ] **B**'
-    run ralph_fn count_resolved_items "$before"
+    run ralph_fn count_resolved_items "$before" "$resolved"
     [[ "$status" -eq 0 ]]
     [[ "$output" == "1" ]]
 }
@@ -57,64 +58,71 @@ write_plan() {
 @test "count_resolved_items counts an open title that is now [~]" {
     write_plan '- [ ] **A**' '- [ ] **B**'
     before=$(ralph_fn open_item_titles)
+    resolved=$(ralph_fn resolved_item_titles)
     write_plan '- [~] **A**' '- [~] **B**'
-    run ralph_fn count_resolved_items "$before"
+    run ralph_fn count_resolved_items "$before" "$resolved"
     [[ "$output" == "2" ]]
 }
 
 @test "count_resolved_items ignores a title that is still open" {
     write_plan '- [ ] **A**' '- [ ] **B**'
     before=$(ralph_fn open_item_titles)
+    resolved=$(ralph_fn resolved_item_titles)
     write_plan '- [ ] **A**' '- [x] **B**'
-    run ralph_fn count_resolved_items "$before"
+    run ralph_fn count_resolved_items "$before" "$resolved"
     [[ "$output" == "1" ]]
 }
 
 @test "count_resolved_items ignores a deleted open title" {
     write_plan '- [ ] **A**' '- [ ] **B**'
     before=$(ralph_fn open_item_titles)
+    resolved=$(ralph_fn resolved_item_titles)
     write_plan '- [x] **B**'
-    run ralph_fn count_resolved_items "$before"
+    run ralph_fn count_resolved_items "$before" "$resolved"
     [[ "$output" == "1" ]]
 }
 
 @test "count_resolved_items ignores an open title renamed while it is ticked" {
     write_plan '- [ ] **A**'
     before=$(ralph_fn open_item_titles)
+    resolved=$(ralph_fn resolved_item_titles)
     write_plan '- [x] **A, reworded**'
-    run ralph_fn count_resolved_items "$before"
+    run ralph_fn count_resolved_items "$before" "$resolved"
     [[ "$output" == "0" ]]
 }
 
 @test "count_resolved_items ignores an item that was already shipped before" {
     write_plan '- [x] **Old**' '- [ ] **A**'
     before=$(ralph_fn open_item_titles)
+    resolved=$(ralph_fn resolved_item_titles)
     write_plan '- [x] **Old**' '- [ ] **A**' '- [x] **New and pre-ticked**'
-    run ralph_fn count_resolved_items "$before"
+    run ralph_fn count_resolved_items "$before" "$resolved"
     [[ "$output" == "0" ]]
 }
 
 @test "count_resolved_items matches titles literally, not as patterns" {
     write_plan '- [ ] **Fix a.b [x] (c)* | d$**' '- [ ] **Fix aXb**'
     before=$(ralph_fn open_item_titles)
+    resolved=$(ralph_fn resolved_item_titles)
     write_plan '- [x] **Fix a.b [x] (c)* | d$**' '- [ ] **Fix aXb**'
-    run ralph_fn count_resolved_items "$before"
+    run ralph_fn count_resolved_items "$before" "$resolved"
     [[ "$output" == "1" ]]
 }
 
 @test "count_resolved_items keeps an item's identity when its other lines change" {
     printf '%s\n' '## Items' '- [ ] **A**' '  Steps: one' > IMPLEMENTATION_PLAN.md
     before=$(ralph_fn open_item_titles)
+    resolved=$(ralph_fn resolved_item_titles)
     printf '%s\n' '## Items' '- [x] **A**' '  Steps: one, two' > IMPLEMENTATION_PLAN.md
-    run ralph_fn count_resolved_items "$before"
+    run ralph_fn count_resolved_items "$before" "$resolved"
     [[ "$output" == "1" ]]
 }
 
 @test "count_resolved_items prints 0 without open titles or without resolved titles" {
     write_plan '- [ ] **A**'
-    run ralph_fn count_resolved_items ""
+    run ralph_fn count_resolved_items "" ""
     [[ "$output" == "0" ]]
-    run ralph_fn count_resolved_items "$(ralph_fn open_item_titles)"
+    run ralph_fn count_resolved_items "$(ralph_fn open_item_titles)" ""
     [[ "$output" == "0" ]]
 }
 
@@ -147,7 +155,7 @@ write_plan() {
         # shellcheck disable=SC2154  # set by bats `run --separate-stderr`, not by this script
         [[ -z "$stderr" ]]
     done
-    run --separate-stderr ralph_fn count_resolved_items $'**A**'
+    run --separate-stderr ralph_fn count_resolved_items $'**A**' ""
     [[ "$output" == "0" ]]
     # shellcheck disable=SC2154  # set by bats `run --separate-stderr`, not by this script
     [[ -z "$stderr" ]]
@@ -476,6 +484,50 @@ build_over_edits() {
     [[ "$output" == *"no progress for 2 consecutive iterations"* ]]
     [[ "$output" == *"stopped with 5 open items"* ]]
     grep -qF 'Task 2 reworded' IMPLEMENTATION_PLAN.md
+}
+
+# --- Duplicate titles resolve per occurrence ---
+
+@test "idle passes beside a resolved twin of an open title do not count as progress" {
+    "$RALPH" init
+    echo '- [~] **A**' >> IMPLEMENTATION_PLAN.md
+    echo '- [ ] **A**' >> IMPLEMENTATION_PLAN.md
+    seed_items 3
+    create_scripted_backend
+
+    PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --skip-push
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"Completed 2 iterations"* ]]
+    [[ "$output" == *"no progress for 2 consecutive iterations"* ]]
+}
+
+@test "appending a shipped twin of an open title does not count as progress" {
+    "$RALPH" init
+    echo '- [ ] **A**' >> IMPLEMENTATION_PLAN.md
+    seed_items 3
+    create_scripted_backend
+    on_iteration 1 "echo '- [x] **A**' >> IMPLEMENTATION_PLAN.md"
+
+    PATH="$TEST_DIR/bin:$PATH" run "$RALPH" build --skip-push
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"Completed 2 iterations"* ]]
+    [[ "$output" == *"no progress for 2 consecutive iterations"* ]]
+    grep -qxF -- '- [x] **A**' IMPLEMENTATION_PLAN.md
+}
+
+@test "deleting the open twin of a blocked title fails as a removal" {
+    "$RALPH" init
+    echo '- [~] **A**' >> IMPLEMENTATION_PLAN.md
+    echo '- [ ] **A**' >> IMPLEMENTATION_PLAN.md
+    create_scripted_backend
+    on_iteration 1 "sed -i.bak '/^- \\[ \\] \\*\\*A\\*\\*/d' IMPLEMENTATION_PLAN.md; rm -f IMPLEMENTATION_PLAN.md.bak"
+
+    PATH="$TEST_DIR/bin:$PATH" run --separate-stderr "$RALPH" build --skip-push
+    [ "$status" -eq 1 ]
+    [[ "$(<"$TEST_DIR/call_count")" == "1" ]]
+    # shellcheck disable=SC2154  # set by bats `run --separate-stderr`, not by this script
+    [[ "$stderr" == *"Error: build emptied its queue but removed 1 open items unresolved."* ]]
+    [[ "$output" != *"Queue resolved"* ]]
 }
 
 # --- Iteration limit ---
