@@ -79,18 +79,19 @@ build:
   # Unset: the defaults extra_args apply.
   # extra_args: []
 
-  # iterations: positive integer. Phases: plan, build, fix. Flag: -n.
+  # iterations: positive integer, the maximum. Phases: plan, build, fix. Flag: -n.
   # Unset: build sizes itself from the open items. Setting it turns off
   # self-sizing and the noop exit, so it conflicts with headroom_pct and
-  # noop_patience.
+  # noop_patience. It keeps the stop on an empty queue.
   # iterations: 10
 
   # headroom_pct: non-negative integer, extra iterations over the open items.
   # Phases: build, fix. Flag: none.
   # headroom_pct: 20
 
-  # noop_patience: positive integer, consecutive no-change iterations before
-  # build stops. Phases: build, fix. Flag: none.
+  # noop_patience: positive integer, consecutive iterations without
+  # repository movement or item resolution before build stops.
+  # Phases: build, fix. Flag: none.
   # noop_patience: 2
 
   # skip_push: boolean. Phases: build, fix. Flags: --skip-push / --push.
@@ -137,13 +138,16 @@ fix:
   # Unset: the defaults extra_args apply.
   # extra_args: []
 
-  # iterations: positive integer. Phases: plan, build, fix. Flag: -n.
+  # iterations: positive integer, the maximum. Phases: plan, build, fix. Flag: -n.
+  # It keeps the stop on an empty queue.
   # iterations: 10
 
   # headroom_pct: non-negative integer. Phases: build, fix. Flag: none.
   # headroom_pct: 20
 
-  # noop_patience: positive integer. Phases: build, fix. Flag: none.
+  # noop_patience: positive integer, consecutive iterations without
+  # repository movement or item resolution before fix stops.
+  # Phases: build, fix. Flag: none.
   # noop_patience: 2
 
   # skip_push: boolean. Phases: build, fix. Flags: --skip-push / --push.
