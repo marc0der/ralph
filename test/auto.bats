@@ -32,6 +32,17 @@ output_line_after() {
     printf '%s\n' "${rest%%$'\n'*}"
 }
 
+# A stand-in for the script auto runs its phases with: each child runs $1, then exits 0.
+write_stub_ralph() {
+    printf '#!/usr/bin/env bash\n%s\nexit 0\n' "${1:-:}" > "$TEST_DIR/stub-ralph"
+    chmod +x "$TEST_DIR/stub-ralph"
+}
+
+# Resume auto at the seeded phase, with its children running the stub.
+resume_auto_over_stub() {
+    run ralph_fn eval "RALPH_SELF=\"$TEST_DIR/stub-ralph\"; cmd_auto --resume --force -g goal --no-metrics"
+}
+
 # --- CLI acceptance, help, guard, -n rejection ------------------------------
 
 @test "auto --help lists the mode and its options" {
@@ -268,6 +279,57 @@ MOCK
     [[ "$output" == *"7 retro     not reached"* ]]
     grep -q '^phase=6$' .ralph/auto-state
     grep -q '^child_exit=1$' .ralph/auto-state
+}
+
+@test "phase 4 fails when the build child exits 0 with an open item left" {
+    write_stub_ralph
+    seed_resume_state 4
+    seed_open_item
+    resume_auto_over_stub
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"Error: build exited 0 with 1 open items left."* ]]
+    [[ "$(output_line_after 'Re-run: ')" == *" auto --resume -g goal --force" ]]
+    [[ "$output" == *"4 build     failed — 1 open items remain"* ]]
+    [[ "$output" == *"5 review    not reached"* ]]
+    grep -q '^phase=4$' .ralph/auto-state
+    grep -q '^child_exit=0$' .ralph/auto-state
+}
+
+@test "phase 6 fails when the fix child exits 0 with an open item left" {
+    write_stub_ralph
+    seed_resume_state 6
+    seed_shipped_item
+    seed_open_item
+    resume_auto_over_stub
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"Error: fix exited 0 with 1 open items left."* ]]
+    [[ "$output" == *"6 fix       failed — 1 open items remain"* ]]
+    [[ "$output" == *"7 retro     not reached"* ]]
+    grep -q '^phase=6$' .ralph/auto-state
+    grep -q '^child_exit=0$' .ralph/auto-state
+}
+
+@test "phase 4 fails on a missing artifact before it counts open items" {
+    write_stub_ralph 'rm -f PROGRESS.md'
+    seed_resume_state 4
+    seed_open_item
+    resume_auto_over_stub
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"Error: PROGRESS.md is missing at phase 4 build."* ]]
+    [[ "$output" == *"4 build     failed — PROGRESS.md is missing"* ]]
+    [[ "$output" != *"open items left"* ]]
+    grep -q '^phase=4$' .ralph/auto-state
+}
+
+@test "phase 4 passes when the build child exits 0 over a resolved queue" {
+    write_stub_ralph 'tick-open-item'
+    seed_resume_state 4
+    seed_open_item
+    seed_cycle_base
+    resume_auto_over_stub
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"4 build     ran"* ]]
+    [[ ! -f .ralph/auto-state ]]
 }
 
 @test "phase 6 runs ralph fix, which reads the fix section" {
