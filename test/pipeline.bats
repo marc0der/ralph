@@ -12,13 +12,14 @@ nested_push_repo() {
     git -C "$path" checkout --quiet -b nested-branch
 }
 
-# Mock backend that commits in each space-separated path in $MOCK_NESTED_REPOS
-# and touches nothing in the workspace.
+# Mock backend that ticks the first open item and commits in each space-separated
+# path in $MOCK_NESTED_REPOS. It touches nothing else in the workspace.
 create_nested_push_backend() {
     mkdir -p "$TEST_DIR/bin"
     cat > "$TEST_DIR/bin/claude" <<'MOCK'
 #!/usr/bin/env bash
 cat > /dev/null
+tick-open-item
 for repo in $MOCK_NESTED_REPOS; do
     git -C "$repo" commit --allow-empty -m "nested work" --quiet
 done
@@ -280,6 +281,7 @@ MOCK
     mkdir -p "$TEST_DIR/bin"
     cat > "$TEST_DIR/bin/claude" <<'MOCK'
 #!/usr/bin/env bash
+tick-open-item
 echo "stderr message from backend" >&2
 echo '{"type":"result","result":"done"}'
 MOCK
@@ -298,6 +300,7 @@ MOCK
     mkdir -p "$TEST_DIR/bin"
     cat > "$TEST_DIR/bin/claude" <<'MOCK'
 #!/usr/bin/env bash
+tick-open-item
 echo '{"type":"result","result":"hello world"}'
 MOCK
     chmod +x "$TEST_DIR/bin/claude"
@@ -318,6 +321,7 @@ MOCK
     mkdir -p "$TEST_DIR/bin"
     cat > "$TEST_DIR/bin/codex" <<'MOCK'
 #!/usr/bin/env bash
+tick-open-item
 echo '{"type":"thread.started","thread_id":"thread_abc123"}'
 echo '{"type":"turn.started"}'
 echo '{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I fixed the bug in main.py"}}'
@@ -336,6 +340,7 @@ MOCK
     mkdir -p "$TEST_DIR/bin"
     cat > "$TEST_DIR/bin/codex" <<'MOCK'
 #!/usr/bin/env bash
+tick-open-item
 echo '{"type":"thread.started","thread_id":"thread_abc123"}'
 echo '{"type":"turn.started"}'
 echo '{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"Starting work on the fix"}}'
@@ -356,6 +361,7 @@ MOCK
     mkdir -p "$TEST_DIR/bin"
     cat > "$TEST_DIR/bin/codex" <<'MOCK'
 #!/usr/bin/env bash
+tick-open-item
 echo '{"type":"thread.started","thread_id":"thread_abc123"}'
 echo '{"type":"turn.started"}'
 echo '{"type":"item.completed","item":{"id":"item_0","type":"command_execution","status":"completed","command":"rg -n TODO","aggregated_output":"README.md:1:TODO"}}'
@@ -375,6 +381,7 @@ MOCK
     mkdir -p "$TEST_DIR/bin"
     cat > "$TEST_DIR/bin/codex" <<'MOCK'
 #!/usr/bin/env bash
+tick-open-item
 echo '{"type":"thread.started","thread_id":"thread_abc123"}'
 echo '{"type":"turn.started"}'
 echo '{"type":"item.completed","item":{"id":"item_0","type":"command_execution","status":"completed","command":"rg -n TODO","aggregated_output":"README.md:1:TODO"}}'
@@ -398,6 +405,7 @@ MOCK
     mkdir -p "$TEST_DIR/bin"
     cat > "$TEST_DIR/bin/codex" <<'MOCK'
 #!/usr/bin/env bash
+tick-open-item
 echo '{"type":"thread.started","thread_id":"thread_abc123"}'
 echo '{"type":"turn.started"}'
 echo '{"type":"item.completed","item":{"id":"item_0","type":"command_execution","status":"completed","command":"rg -n TODO","aggregated_output":"README.md:1:TODO"}}'
@@ -418,6 +426,7 @@ MOCK
     mkdir -p "$TEST_DIR/bin"
     cat > "$TEST_DIR/bin/codex" <<'MOCK'
 #!/usr/bin/env bash
+tick-open-item
 echo '{"type":"thread.started","thread_id":"thread_abc123"}'
 echo '{"type":"turn.started"}'
 echo '{"type":"turn.completed","usage":{"input_tokens":100,"cached_input_tokens":50,"output_tokens":200}}'
@@ -438,6 +447,7 @@ MOCK
     mkdir -p "$TEST_DIR/bin"
     cat > "$TEST_DIR/bin/copilot" <<'MOCK'
 #!/usr/bin/env bash
+tick-open-item
 echo '{"id":"e1","timestamp":"2026-01-01T00:00:00Z","parentId":null,"ephemeral":false,"type":"assistant.turn_start","data":{}}'
 echo '{"id":"e2","timestamp":"2026-01-01T00:00:01Z","parentId":null,"ephemeral":true,"type":"assistant.message_delta","data":{"delta":"Fixed "}}'
 echo '{"id":"e3","timestamp":"2026-01-01T00:00:02Z","parentId":null,"ephemeral":false,"type":"assistant.message","data":{"messageId":"m1","content":"Fixed the bug in main.py","toolRequests":[],"outputTokens":42,"phase":"response"}}'
@@ -457,6 +467,7 @@ MOCK
     mkdir -p "$TEST_DIR/bin"
     cat > "$TEST_DIR/bin/copilot" <<'MOCK'
 #!/usr/bin/env bash
+tick-open-item
 echo '{"id":"e1","timestamp":"2026-01-01T00:00:00Z","parentId":null,"ephemeral":false,"type":"assistant.turn_start","data":{}}'
 echo '{"id":"e2","timestamp":"2026-01-01T00:00:01Z","parentId":null,"ephemeral":false,"type":"tool.execution_start","data":{"toolName":"shell"}}'
 echo '{"id":"e3","timestamp":"2026-01-01T00:00:02Z","parentId":null,"ephemeral":false,"type":"tool.execution_complete","data":{"success":true,"result":{"content":"README.md:1:TODO"}}}'
@@ -477,6 +488,7 @@ MOCK
     mkdir -p "$TEST_DIR/bin"
     cat > "$TEST_DIR/bin/copilot" <<'MOCK'
 #!/usr/bin/env bash
+tick-open-item
 echo '{"id":"e1","timestamp":"2026-01-01T00:00:00Z","parentId":null,"ephemeral":false,"type":"tool.execution_complete","data":{"success":true,"result":{"content":"README.md:1:TODO"}}}'
 echo '{"id":"e2","timestamp":"2026-01-01T00:00:01Z","parentId":null,"ephemeral":false,"type":"assistant.message","data":{"messageId":"m1","content":"Summary complete","toolRequests":[],"outputTokens":12,"phase":"response"}}'
 MOCK
@@ -496,6 +508,7 @@ MOCK
     mkdir -p "$TEST_DIR/bin"
     cat > "$TEST_DIR/bin/pi" <<'MOCK'
 #!/usr/bin/env bash
+tick-open-item
 echo '{"type":"session","version":3,"id":"abc","timestamp":"2026-01-01T00:00:00Z","cwd":"/tmp"}'
 echo '{"type":"agent_end","messages":[{"role":"user","content":[{"type":"text","text":"hi"}]},{"role":"assistant","content":[{"type":"text","text":"hello from pi"}]}],"willRetry":false}'
 MOCK
@@ -512,6 +525,7 @@ MOCK
     mkdir -p "$TEST_DIR/bin"
     cat > "$TEST_DIR/bin/pi" <<'MOCK'
 #!/usr/bin/env bash
+tick-open-item
 echo '{"type":"session","version":3,"id":"abc","timestamp":"2026-01-01T00:00:00Z","cwd":"/tmp"}'
 echo '{"type":"agent_end","messages":[{"role":"assistant","content":[{"type":"text","text":"interim"}]}],"willRetry":true}'
 echo '{"type":"agent_end","messages":[{"role":"assistant","content":[{"type":"text","text":"final answer"}]}],"willRetry":false}'
@@ -530,6 +544,7 @@ MOCK
     mkdir -p "$TEST_DIR/bin"
     cat > "$TEST_DIR/bin/pi" <<'MOCK'
 #!/usr/bin/env bash
+tick-open-item
 echo '{"type":"session","version":3,"id":"abc","timestamp":"2026-01-01T00:00:00Z","cwd":"/tmp"}'
 echo '{"type":"agent_end","messages":[{"role":"assistant","content":[{"type":"toolCall","id":"call1","name":"bash","arguments":{"command":"ls"}}]},{"role":"toolResult","toolCallId":"call1","toolName":"bash","content":[{"type":"text","text":"README.md ralph"}],"isError":false}],"willRetry":false}'
 MOCK
@@ -547,6 +562,7 @@ MOCK
     mkdir -p "$TEST_DIR/bin"
     cat > "$TEST_DIR/bin/pi" <<'MOCK'
 #!/usr/bin/env bash
+tick-open-item
 echo '{"type":"session","version":3,"id":"abc","timestamp":"2026-01-01T00:00:00Z","cwd":"/tmp"}'
 echo '{"type":"agent_end","messages":[{"role":"assistant","content":[{"type":"toolCall","id":"call1","name":"bash","arguments":{"command":"false"}}]},{"role":"toolResult","toolCallId":"call1","toolName":"bash","content":[{"type":"text","text":"command failed"}],"isError":true}],"willRetry":false}'
 MOCK
@@ -586,6 +602,7 @@ MOCK
     local argfile="$TEST_DIR/received_arg.txt"
     cat > "$TEST_DIR/bin/codex" <<MOCK
 #!/usr/bin/env bash
+tick-open-item
 echo "\${@: -1}" > "$argfile"
 echo '{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"done"}}'
 MOCK
@@ -607,6 +624,7 @@ MOCK
     local stdinfile="$TEST_DIR/received_stdin.txt"
     cat > "$TEST_DIR/bin/claude" <<MOCK
 #!/usr/bin/env bash
+tick-open-item
 cat > "$stdinfile"
 echo '{"type":"result","result":"done"}'
 MOCK
@@ -628,6 +646,7 @@ MOCK
     mkdir -p "$TEST_DIR/bin"
     cat > "$TEST_DIR/bin/claude" <<'MOCK'
 #!/usr/bin/env bash
+tick-open-item
 echo '{"type":"result","result":"ok"}'
 MOCK
     chmod +x "$TEST_DIR/bin/claude"
@@ -647,6 +666,7 @@ MOCK
     mkdir -p "$TEST_DIR/bin"
     cat > "$TEST_DIR/bin/claude" <<'MOCK'
 #!/usr/bin/env bash
+tick-open-item
 echo '{"type":"result","result":"ok"}'
 MOCK
     chmod +x "$TEST_DIR/bin/claude"
@@ -710,6 +730,7 @@ MOCK
     mkdir -p "$TEST_DIR/bin"
     cat > "$TEST_DIR/bin/claude" <<'MOCK'
 #!/usr/bin/env bash
+tick-open-item
 cat > /dev/null
 echo '{"type":"assistant","message":{"content":[{"type":"text","text":"before it"},{"type":"tool_use","id":"t1","name":"Bash","input":{"command":["ls","-la"]}},{"type":"text","text":"after it"}]}}'
 echo '{"type":"result","subtype":"success","duration_ms":1234,"result":"done here"}'
@@ -734,6 +755,7 @@ MOCK
     mkdir -p "$TEST_DIR/bin"
     cat > "$TEST_DIR/bin/pi" <<'MOCK'
 #!/usr/bin/env bash
+tick-open-item
 cat > /dev/null
 echo '{"type":"turn_start","turn":1}'
 echo '{"type":"tool_execution_start","toolCallId":"call1","toolName":"bash","args":{"command":"ls -la"}}'
@@ -780,6 +802,7 @@ MOCK
     mkdir -p "$TEST_DIR/bin"
     cat > "$TEST_DIR/bin/codex" <<'MOCK'
 #!/usr/bin/env bash
+tick-open-item
 echo '{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"codex done"}}'
 MOCK
     chmod +x "$TEST_DIR/bin/codex"
@@ -800,6 +823,7 @@ MOCK
     mkdir -p "$TEST_DIR/bin"
     cat > "$TEST_DIR/bin/codex" <<'MOCK'
 #!/usr/bin/env bash
+tick-open-item
 echo '{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"codex done"}}'
 MOCK
     chmod +x "$TEST_DIR/bin/codex"
@@ -823,6 +847,7 @@ MOCK
     mkdir -p "$TEST_DIR/bin"
     cat > "$TEST_DIR/bin/codex" <<'MOCK'
 #!/usr/bin/env bash
+tick-open-item
 echo '{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"codex done"}}'
 MOCK
     chmod +x "$TEST_DIR/bin/codex"
@@ -985,9 +1010,11 @@ MOCK
 @test "a removed stream file does not stop the loop by default" {
     "$RALPH" init
     seed_open_item
+    seed_open_item
     mkdir -p "$TEST_DIR/bin"
     cat > "$TEST_DIR/bin/claude" <<'MOCK'
 #!/usr/bin/env bash
+tick-open-item
 cat > /dev/null
 echo '{"type":"result","result":"done"}'
 rm -rf .ralph/logs
@@ -1221,6 +1248,7 @@ MOCK
     mkdir -p "$TEST_DIR/bin"
     cat > "$TEST_DIR/bin/claude" <<'MOCK'
 #!/usr/bin/env bash
+tick-open-item
 cat > /dev/null
 # ~260 bytes per line, so fifty of them overrun an 8192-byte limit around
 # event 31 and leave a partial line as the last thing tee wrote.
@@ -1854,6 +1882,7 @@ MOCK
     [ "$status" -eq 0 ]
     [[ -z "$(git --git-dir="$TEST_DIR/remotes/src/svc.git" for-each-ref refs/heads/nested-branch)" ]]
 
+    seed_open_item
     run "$RALPH" build --dry-run -n 1 --skip-push
     [ "$status" -eq 0 ]
     [[ "$output" != *"git -C ./src/svc push"* ]]
@@ -1945,6 +1974,7 @@ HOOK
     # shellcheck disable=SC2154  # set by bats `run --separate-stderr`, not by this script
     [[ "$stderr" == *"nested-branch -> nested-branch"* ]]
 
+    seed_open_item
     MOCK_NESTED_REPOS="src/svc" PATH="$TEST_DIR/bin:$PATH" run --separate-stderr "$RALPH" build -n 1 --quiet
     [ "$status" -eq 0 ]
     [[ "$(git --git-dir="$TEST_DIR/remotes/src/svc.git" rev-parse nested-branch)" == "$(git -C src/svc rev-parse HEAD)" ]]
