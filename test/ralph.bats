@@ -74,6 +74,14 @@ load test_helper
     [[ "$output" != *"plan and review default"* ]]
 }
 
+@test "ralph --help states -n is a maximum that keeps the empty-queue stop and that an unfinished build exits 1" {
+    run "$RALPH" --help
+    [[ "$status" -eq 0 ]]
+    # Spec (032-build-completion.md section 4): -n disables patience, never completion.
+    [[ "$output" == *"it is a maximum"*"disables the no-progress exit, never the stop on"*"empty queue"* ]]
+    [[ "$output" == *"A build or fix that stops with open items"*"exits 1"* ]]
+}
+
 @test "ralph --help states that plan, review and retro never push" {
     run "$RALPH" --help
     [[ "$status" -eq 0 ]]
