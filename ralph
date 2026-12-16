@@ -334,8 +334,10 @@ Auto options:
 
 Options:
   -n, --iterations N   Max iterations (plan default: 3, build and fix: calculated
-                       from the plan). In build and fix this also disables the
-                       noop exit; in plan mode it caps the run but
+                       from the plan). In build and fix it is a maximum: it
+                       disables the no-progress exit, never the stop on an
+                       empty queue. A build or fix that stops with open items
+                       exits 1; in plan mode it caps the run but
                        never disables the convergence exit. review and retro reject -n
   -g, --goal TEXT      Goal to inject into the prompt template (plan and auto only; required)
   -m, --model MODEL    Model to use (default depends on backend and phase)
