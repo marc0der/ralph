@@ -43,6 +43,40 @@ resume_auto_over_stub() {
     run ralph_fn eval "RALPH_SELF=\"$TEST_DIR/stub-ralph\"; cmd_auto --resume --force -g goal --no-metrics"
 }
 
+# Seed a phase 4 resume over five open items, committing the seed as the phase 5 tests do.
+seed_phase4_queue() {
+    create_committing_backend
+    seed_resume_state 4
+    seed_items 5
+    git add -A -- .; git commit -q -m seed
+}
+
+# After a resume over an idle build: phase 4 failed on patience and nothing after it ran.
+expect_phase4_stalled() {
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"Error: build stopped with 5 open items: no progress for 2 consecutive iterations."* ]]
+    [[ "$output" == *"4 build     failed — exit 1"* ]]
+    [[ "$output" == *"5 review    not reached"* ]]
+    [[ "$output" == *"6 fix       not reached"* ]]
+    [[ "$output" == *"7 retro     not reached"* ]]
+    grep -q '^phase=4$' .ralph/auto-state
+}
+
+# Tick the first two seeded items by hand, as an operator repairing the stalled build would.
+tick_two_seeded_items() {
+    sed -i.bak 's/^- \[ \] \(\*\*Task [12]\*\*\)/- [x] \1/' IMPLEMENTATION_PLAN.md
+    rm -f IMPLEMENTATION_PLAN.md.bak
+}
+
+# After the repaired resume: only the three items still open were built, and the lifecycle finished.
+expect_phase4_repaired() {
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"4 build     ran"* ]]
+    [[ "$output" == *"5 review    ran"* ]]
+    [[ "$(grep -c 'Mock build' PROGRESS.md)" -eq 3 ]]
+    [[ ! -f .ralph/auto-state ]]
+}
+
 # --- CLI acceptance, help, guard, -n rejection ------------------------------
 
 @test "auto --help lists the mode and its options" {
@@ -349,6 +383,41 @@ MOCK
     [[ "$status" -eq 0 ]]
     [[ "$output" == *"4 build     ran"* ]]
     [[ ! -f .ralph/auto-state ]]
+}
+
+@test "a resumed phase 4 completes five commitless items, then review runs and fix is skipped" {
+    seed_phase4_queue
+    local head_before
+    head_before=$(git rev-parse HEAD)
+    MOCK_NO_COMMIT=1 MOCK_REVIEW_NOOP=1 run_auto --resume --skip-push
+    [[ "$status" -eq 0 ]]
+    [[ "$(git rev-parse HEAD)" == "$head_before" ]]
+    [[ "$output" == *"4 build     ran"* ]]
+    [[ "$output" == *"5 review    ran"* ]]
+    [[ "$output" == *"6 fix       skipped — no open items"* ]]
+    [[ "$output" == *"7 retro     ran"* ]]
+    [[ "$(grep -c 'Mock build' PROGRESS.md)" -eq 5 ]]
+    [[ ! -f .ralph/auto-state ]]
+}
+
+@test "a resumed phase 4 that makes no progress fails, and a repaired resume builds only the open items" {
+    seed_phase4_queue
+    MOCK_BUILD_IDLE=1 run_auto --resume --skip-push
+    expect_phase4_stalled
+    tick_two_seeded_items
+    MOCK_NO_COMMIT=1 MOCK_REVIEW_NOOP=1 run_auto --resume --skip-push
+    expect_phase4_repaired
+    [[ -d .ralph/logs ]]
+}
+
+@test "a resumed phase 4 that makes no progress fails, and a repaired resume builds only the open items, without metrics" {
+    seed_phase4_queue
+    MOCK_BUILD_IDLE=1 run_auto --resume --skip-push --no-metrics
+    expect_phase4_stalled
+    tick_two_seeded_items
+    MOCK_NO_COMMIT=1 MOCK_REVIEW_NOOP=1 run_auto --resume --skip-push --no-metrics
+    expect_phase4_repaired
+    [[ ! -d .ralph/logs ]]
 }
 
 @test "phase 6 runs ralph fix, which reads the fix section" {
