@@ -336,6 +336,66 @@ tick_iterations() {
     [[ "$output" != *"Queue resolved"* ]]
 }
 
+@test "an idle pass then a pass deleting PROGRESS.md names it at the patience boundary" {
+    "$RALPH" init
+    seed_items 1
+    create_scripted_backend
+    on_iteration 2 "rm -f PROGRESS.md"
+
+    PATH="$TEST_DIR/bin:$PATH" run --separate-stderr "$RALPH" build --skip-push
+    [ "$status" -eq 1 ]
+    [[ "$(<"$TEST_DIR/call_count")" == "2" ]]
+    # shellcheck disable=SC2154  # set by bats `run --separate-stderr`, not by this script
+    [[ "$stderr" == *"Error: build stopped: PROGRESS.md is missing after iteration 2."* ]]
+    # shellcheck disable=SC2154  # set by bats `run --separate-stderr`, not by this script
+    [[ "$stderr" != *"no progress for"* ]]
+}
+
+@test "an idle pass then a pass deleting the plan names it at the patience boundary" {
+    "$RALPH" init
+    seed_items 1
+    create_scripted_backend
+    on_iteration 2 "rm -f IMPLEMENTATION_PLAN.md"
+
+    PATH="$TEST_DIR/bin:$PATH" run --separate-stderr "$RALPH" build --skip-push
+    [ "$status" -eq 1 ]
+    [[ "$(<"$TEST_DIR/call_count")" == "2" ]]
+    # shellcheck disable=SC2154  # set by bats `run --separate-stderr`, not by this script
+    [[ "$stderr" == *"Error: build stopped: IMPLEMENTATION_PLAN.md is missing after iteration 2."* ]]
+    # shellcheck disable=SC2154  # set by bats `run --separate-stderr`, not by this script
+    [[ "$stderr" != *"no progress for"* ]]
+    # shellcheck disable=SC2154  # set by bats `run --separate-stderr`, not by this script
+    [[ "$stderr" != *"cat:"* ]]
+    # shellcheck disable=SC2154  # set by bats `run --separate-stderr`, not by this script
+    [[ "$stderr" != *"stopped with 0 open items"* ]]
+}
+
+@test "-n 3 over a pass that ticks the last item and deletes PROGRESS.md fails" {
+    "$RALPH" init
+    seed_items 1
+    create_scripted_backend
+    on_iteration 1 "tick-open-item; rm -f PROGRESS.md"
+
+    PATH="$TEST_DIR/bin:$PATH" run --separate-stderr "$RALPH" build -n 3 --skip-push
+    [ "$status" -eq 1 ]
+    [[ "$(<"$TEST_DIR/call_count")" == "1" ]]
+    # shellcheck disable=SC2154  # set by bats `run --separate-stderr`, not by this script
+    [[ "$stderr" == *"Error: build stopped: PROGRESS.md is missing after iteration 1."* ]]
+    [[ "$output" != *"Queue resolved"* ]]
+}
+
+@test "a fix pass that deletes PROGRESS.md names the fix phase" {
+    "$RALPH" init
+    seed_items 1
+    create_scripted_backend
+    on_iteration 1 "rm -f PROGRESS.md"
+
+    PATH="$TEST_DIR/bin:$PATH" run --separate-stderr "$RALPH" fix --skip-push
+    [ "$status" -eq 1 ]
+    # shellcheck disable=SC2154  # set by bats `run --separate-stderr`, not by this script
+    [[ "$stderr" == *"Error: fix stopped: PROGRESS.md is missing"* ]]
+}
+
 @test "a pass that ticks the last item and exits 3 keeps the backend failure" {
     "$RALPH" init
     seed_items 1
