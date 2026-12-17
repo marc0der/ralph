@@ -3443,6 +3443,26 @@ cmd_auto() {
             fi
         done
     }
+    # $1 is the child exit that fail_phase records.
+    fail_on_missing_queue_items() {
+        local queue_file missing removed
+        queue_file=$(auto_queue_file "$phase")
+        [[ -f $queue_file ]] || record_original_queue "$queue_file"
+        missing=$(missing_queue_items "$queue_file")
+        [[ -n $missing ]] || return 0
+        removed=$(grep -c '^- \[[ x~]\]' <<< "$missing")
+        {
+            printf 'Error: %s removed %d items of its original queue unresolved' "$phase" "$removed"
+            if have_open_items; then
+                printf '; %d open items remain' "$(count_plan_items '^- \[ \]')"
+            fi
+            echo "."
+            printf '%s\n' "$missing"
+            echo "Restore each item under ## Items, or mark it [~] to drop it on purpose."
+            echo "Re-run: $(auto_resume_command)"
+        } >&2
+        fail_phase "failed — $removed items removed unresolved" "$1"
+    }
     # Interrupt (§5). Ctrl-C reaches the whole process group, so the child exits
     # 130 under its own trap and auto records the phase in flight, prints the
     # report and exits 130. A signal to auto alone defers until the child
@@ -3536,6 +3556,10 @@ cmd_auto() {
         return 0
     fi
 
+    if ! $resume; then
+        rm -f "$(auto_queue_file build)" "$(auto_queue_file fix)"
+    fi
+
     migrate_run_store
 
     # One run directory per lifecycle (specs/023-run-logs-and-metrics.md §3). Every
@@ -3575,8 +3599,9 @@ cmd_auto() {
         write_auto_json
 
         # Guards read the plan as it stands on disk right now, never a decision
-        # made earlier in the run. build (4) and fix (6) need both artifacts and an
-        # open item; review (5) needs both artifacts, no open item, a shipped
+        # made earlier in the run. build (4) and fix (6) need both artifacts and no
+        # missing original-queue item (specs/033-resume-fidelity.md §3.2), and skip
+        # without an open item; review (5) needs both artifacts, no open item, a shipped
         # item, and a cycle base. The guards mirror the hard stops in
         # require_open_items and require_review_preconditions, so auto never
         # starts a child that exits 1 on a gate. A guarded-out phase is
@@ -3609,6 +3634,7 @@ cmd_auto() {
                 fi ;;
             4|6)
                 require_phase_artifacts
+                fail_on_missing_queue_items 1
                 if ! have_open_items; then
                     phase_state[phase_num]="skipped — no open items"; continue
                 fi ;;
@@ -3650,6 +3676,7 @@ cmd_auto() {
         # A child that exits 0 over open items must not authorize the next phase.
         if [[ $phase_num -eq 4 || $phase_num -eq 6 ]]; then
             require_phase_artifacts
+            fail_on_missing_queue_items "$child_exit"
             if have_open_items; then
                 local open_left
                 open_left=$(count_plan_items '^- \[ \]')
