@@ -88,6 +88,12 @@ expect_phase4_repaired() {
     [[ ! -f .ralph/auto-state ]]
 }
 
+# After a failed auto run over the goal "the goal": the Re-run line ends with the given options.
+expect_rerun_options() {
+    [[ "$status" -eq 1 ]]
+    [[ "$(output_line_after 'Re-run: ')" == *" auto --resume -g the\\ goal$1" ]]
+}
+
 # --- CLI acceptance, help, guard, -n rejection ------------------------------
 
 @test "auto --help lists the mode and its options" {
@@ -571,6 +577,96 @@ MOCK
     MOCK_EXIT=3 PATH="$TEST_DIR/bin:$PATH" run "$TEST_DIR/my bin/ralph" auto --skip-push --no-metrics -g "the goal" --force
     [[ "$status" -eq 1 ]]
     [[ "$(output_line_after 'Re-run: ')" == *"my\\ bin/ralph auto --resume -g the\\ goal --skip-push --no-metrics --force" ]]
+}
+
+@test "resume command repeats -m and its value" {
+    create_committing_backend
+    MOCK_EXIT=3 run_auto -m first-model
+    expect_rerun_options " -m first-model"
+}
+
+@test "resume command repeats -b and its value" {
+    create_committing_backend
+    MOCK_EXIT=3 run_auto -b claude
+    expect_rerun_options " -b claude"
+}
+
+@test "resume command repeats -e and its value" {
+    create_committing_backend
+    MOCK_EXIT=3 run_auto -e high
+    expect_rerun_options " -e high"
+}
+
+@test "resume command repeats --skip-push" {
+    create_committing_backend
+    MOCK_EXIT=3 run_auto --skip-push
+    expect_rerun_options " --skip-push"
+}
+
+@test "resume command repeats --push" {
+    create_committing_backend
+    MOCK_EXIT=3 run_auto --push
+    expect_rerun_options " --push"
+}
+
+@test "resume command repeats --no-metrics" {
+    create_committing_backend
+    MOCK_EXIT=3 run_auto --no-metrics
+    expect_rerun_options " --no-metrics"
+}
+
+@test "resume command repeats --metrics" {
+    create_committing_backend
+    MOCK_EXIT=3 run_auto --metrics
+    expect_rerun_options " --metrics"
+}
+
+@test "resume command repeats -q" {
+    create_committing_backend
+    MOCK_EXIT=3 run_auto -q
+    expect_rerun_options " -q"
+}
+
+@test "resume command repeats --verbose" {
+    create_committing_backend
+    MOCK_EXIT=3 run_auto --verbose
+    expect_rerun_options " --verbose"
+}
+
+@test "resume command repeats --force" {
+    create_committing_backend
+    MOCK_EXIT=3 PATH="$TEST_DIR/bin:$PATH" run "$RALPH" auto -g "the goal" --force
+    expect_rerun_options " --force"
+}
+
+@test "resume command repeats an option given by its long spelling" {
+    create_committing_backend
+    MOCK_EXIT=3 run_auto --model first-model --backend claude --effort high --quiet
+    expect_rerun_options " -m first-model -b claude -e high -q"
+}
+
+@test "resume command repeats the options in the order given" {
+    create_committing_backend
+    MOCK_EXIT=3 run_auto -e high --no-metrics -m first-model --skip-push
+    expect_rerun_options " -e high --no-metrics -m first-model --skip-push"
+}
+
+@test "resume command repeats neither -y nor a value set only in config" {
+    require_yq_or_skip
+    create_committing_backend
+    printf 'defaults:\n  model: config-model\n  effort: low\n  quiet: true\n  metrics: false\n' > ralph.yaml
+    MOCK_EXIT=3 run_auto -y
+    expect_rerun_options ""
+    [[ "$(card_row backend "$output" plan)" == "backend: claude model: config-model effort: low" ]]
+}
+
+@test "resume command repeats a changed model when the resumed run fails again" {
+    create_committing_backend
+    MOCK_EXIT=3 run_auto -m first-model
+    expect_rerun_options " -m first-model"
+    MOCK_EXIT=3 run_auto --resume -m second-model
+    expect_rerun_options " -m second-model"
+    [[ "$(output_line_after 'Re-run: ')" != *first-model* ]]
 }
 
 # --- Phase-2 template precondition ------------------------------------------
