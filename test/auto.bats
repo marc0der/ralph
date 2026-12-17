@@ -236,6 +236,57 @@ resume_with_fix_task_back() {
     [[ ! -f .ralph/auto-state ]]
 }
 
+# Build appends Extra task and fails; the deleted append is no original-queue item, so the resume builds on. $1 is the metrics flag.
+expect_appended_item_outside_queue() {
+    seed_phase4_queue
+    MOCK_APPEND_ITEM='Extra task' MOCK_EXIT=1 run_auto --resume --skip-push "$1"
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"4 build     failed — exit 1"* ]]
+    expect_metrics_flag_took_effect "$1"
+    grep -q '^- \[ \] \*\*Extra task\*\*$' IMPLEMENTATION_PLAN.md
+    sed -i.bak '/^- \[ \] \*\*Extra task\*\*$/d' IMPLEMENTATION_PLAN.md
+    rm -f IMPLEMENTATION_PLAN.md.bak
+    MOCK_NO_COMMIT=1 MOCK_REVIEW_NOOP=1 run_auto --resume --skip-push "$1"
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"4 build     ran"* ]]
+    [[ "$output" != *"removed unresolved"* ]]
+}
+
+# Build swaps Task 2 for Renamed task; the resume still names Task 2 and never Renamed task. $1 is the metrics flag.
+expect_renamed_item_missing() {
+    seed_phase4_queue
+    MOCK_APPEND_ITEM='Renamed task' resume_build_dropping 'Task 2' "$1"
+    grep -q '^- \[x\] \*\*Renamed task\*\*$' IMPLEMENTATION_PLAN.md
+    resume_over_missing_build_items "$1"
+    [[ "$output" == *"4 build     failed — 1 items removed unresolved"* ]]
+    [[ "$output" == *"- [ ] **Task 2**"* ]]
+    [[ "$output" != *"Renamed task"* ]]
+}
+
+# A fresh run after a failed phase 4 plans its own queue, so the old one's missing Task 2 stops nothing. $1 is the metrics flag.
+expect_fresh_run_discards_queue() {
+    drop_task_two "$1"
+    run_auto --skip-push "$1"
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"4 build     ran"* ]]
+    [[ "$output" != *"removed unresolved"* ]]
+    [[ "$(<IMPLEMENTATION_PLAN.md)" != *"Task 2"* ]]
+}
+
+# A fresh run fails at phase 3 before any queue forms; its resume builds the new plan. $1 is the metrics flag.
+expect_phase3_resume_forms_new_queue() {
+    drop_task_two "$1"
+    MOCK_EXIT=3 run_auto --skip-push "$1"
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"3 plan      failed — exit 3"* ]]
+    grep -q '^phase=3$' .ralph/auto-state
+    run_auto --resume --skip-push "$1"
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"4 build     ran"* ]]
+    [[ "$output" != *"removed unresolved"* ]]
+    [[ "$(<IMPLEMENTATION_PLAN.md)" != *"Task 2"* ]]
+}
+
 # --- CLI acceptance, help, guard, -n rejection ------------------------------
 
 @test "auto --help lists the mode and its options" {
@@ -755,6 +806,38 @@ MOCK
     resume_with_fix_task_back '- [~] **Task 1**' --no-metrics
     [[ "$output" == *"6 fix       skipped — no open items"* ]]
     [[ "$(grep -c 'Mock build' PROGRESS.md)" -eq "$builds_before" ]]
+}
+
+@test "original queue scope: an item appended during build stays out of the queue" {
+    expect_appended_item_outside_queue --metrics
+}
+
+@test "original queue scope: an item appended during build stays out of the queue, without metrics" {
+    expect_appended_item_outside_queue --no-metrics
+}
+
+@test "original queue scope: a renamed build item counts as the original item removed" {
+    expect_renamed_item_missing --metrics
+}
+
+@test "original queue scope: a renamed build item counts as the original item removed, without metrics" {
+    expect_renamed_item_missing --no-metrics
+}
+
+@test "original queue scope: a fresh run discards the queue of an earlier failed lifecycle" {
+    expect_fresh_run_discards_queue --metrics
+}
+
+@test "original queue scope: a fresh run discards the queue of an earlier failed lifecycle, without metrics" {
+    expect_fresh_run_discards_queue --no-metrics
+}
+
+@test "original queue scope: a resume after a fresh run that failed at phase 3 forms the queue from the new plan" {
+    expect_phase3_resume_forms_new_queue --metrics
+}
+
+@test "original queue scope: a resume after a fresh run that failed at phase 3 forms the queue from the new plan, without metrics" {
+    expect_phase3_resume_forms_new_queue --no-metrics
 }
 
 @test "phase 5 over an open item and no shipped item never recommends ralph build" {
