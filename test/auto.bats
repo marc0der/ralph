@@ -111,6 +111,37 @@ seeded_items() {
     sed -n '/^## Items/,$p' IMPLEMENTATION_PLAN.md | tail -n +2
 }
 
+# Resume the phase 4 queue with build deleting Task 2 as it goes. $1 is the metrics flag.
+drop_task_two() {
+    seed_phase4_queue
+    MOCK_DROP_ITEM='Task 2' run_auto --resume --skip-push "$1"
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"4 build     failed — exit 1"* ]]
+    if [[ "$1" == --metrics ]]; then [[ -d .ralph/logs ]]; else [[ ! -d .ralph/logs ]]; fi
+}
+
+# Resume again with Task 2 still missing: phase 4 fails on its original queue and starts no child.
+expect_task_two_still_missing() {
+    local builds_before
+    builds_before=$(grep -c 'Mock build' PROGRESS.md)
+    run_auto --resume --skip-push "$1"
+    expect_rerun_options " --skip-push $1"
+    [[ "$output" == *"- [ ] **Task 2**"* ]]
+    [[ "$output" == *"4 build     failed — 1 items removed unresolved"* ]]
+    [[ "$output" == *"5 review    not reached"* ]]
+    [[ "$(grep -c 'Mock build' PROGRESS.md)" -eq "$builds_before" ]]
+    grep -q '^phase=4$' .ralph/auto-state
+}
+
+# Put Task 2 back as the plan line $1, then resume to the end of the lifecycle. $2 is the metrics flag.
+resume_with_task_two_back() {
+    echo "$1" >> IMPLEMENTATION_PLAN.md
+    MOCK_NO_COMMIT=1 MOCK_REVIEW_NOOP=1 run_auto --resume --skip-push "$2"
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"5 review    ran"* ]]
+    [[ ! -f .ralph/auto-state ]]
+}
+
 # --- CLI acceptance, help, guard, -n rejection ------------------------------
 
 @test "auto --help lists the mode and its options" {
@@ -506,6 +537,52 @@ MOCK
     [[ "$(grep -c 'Mock build' PROGRESS.md)" -eq 1 ]]
     [[ "$(<IMPLEMENTATION_PLAN.md)" != *"mock-review-finding"* ]]
     [[ ! -f .ralph/auto-state ]]
+}
+
+@test "a removed build item fails phase 4 again on resume and starts no child" {
+    drop_task_two --metrics
+    expect_task_two_still_missing --metrics
+}
+
+@test "a removed build item fails phase 4 again on resume and starts no child, without metrics" {
+    drop_task_two --no-metrics
+    expect_task_two_still_missing --no-metrics
+}
+
+@test "a removed build item restored as open is built by the resumed phase 4" {
+    drop_task_two --metrics
+    local builds_before
+    builds_before=$(grep -c 'Mock build' PROGRESS.md)
+    resume_with_task_two_back '- [ ] **Task 2**' --metrics
+    [[ "$output" == *"4 build     ran"* ]]
+    [[ "$(grep -c 'Mock build' PROGRESS.md)" -eq $((builds_before + 1)) ]]
+}
+
+@test "a removed build item restored as open is built by the resumed phase 4, without metrics" {
+    drop_task_two --no-metrics
+    local builds_before
+    builds_before=$(grep -c 'Mock build' PROGRESS.md)
+    resume_with_task_two_back '- [ ] **Task 2**' --no-metrics
+    [[ "$output" == *"4 build     ran"* ]]
+    [[ "$(grep -c 'Mock build' PROGRESS.md)" -eq $((builds_before + 1)) ]]
+}
+
+@test "a removed build item restored as [~] skips phase 4 on resume" {
+    drop_task_two --metrics
+    local builds_before
+    builds_before=$(grep -c 'Mock build' PROGRESS.md)
+    resume_with_task_two_back '- [~] **Task 2**' --metrics
+    [[ "$output" == *"4 build     skipped — no open items"* ]]
+    [[ "$(grep -c 'Mock build' PROGRESS.md)" -eq "$builds_before" ]]
+}
+
+@test "a removed build item restored as [~] skips phase 4 on resume, without metrics" {
+    drop_task_two --no-metrics
+    local builds_before
+    builds_before=$(grep -c 'Mock build' PROGRESS.md)
+    resume_with_task_two_back '- [~] **Task 2**' --no-metrics
+    [[ "$output" == *"4 build     skipped — no open items"* ]]
+    [[ "$(grep -c 'Mock build' PROGRESS.md)" -eq "$builds_before" ]]
 }
 
 @test "phase 5 over an open item and no shipped item never recommends ralph build" {
