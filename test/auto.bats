@@ -38,9 +38,16 @@ write_stub_ralph() {
     chmod +x "$TEST_DIR/stub-ralph"
 }
 
+# Call cmd_auto with its children running the stub. Run it through ralph_fn.
+auto_over_stub() {
+    # shellcheck disable=SC2034  # Read by cmd_auto
+    RALPH_SELF="$TEST_DIR/stub-ralph"
+    cmd_auto "$@"
+}
+
 # Resume auto at the seeded phase, with its children running the stub.
 resume_auto_over_stub() {
-    run ralph_fn eval "RALPH_SELF=\"$TEST_DIR/stub-ralph\"; cmd_auto --resume --force -g goal --no-metrics"
+    run ralph_fn auto_over_stub --resume --force -g goal --no-metrics
 }
 
 # Seed a phase 4 resume over five open items, committing the seed as the phase 5 tests do.
@@ -355,6 +362,7 @@ MOCK
     MOCK_RM_PROGRESS=review PATH="$TEST_DIR/bin:$PATH" DEVCONTAINER=true run "$RALPH" auto --skip-push --no-metrics -g "the goal"
     [[ "$status" -eq 1 ]]
     [[ "$output" == *"Error: PROGRESS.md is missing at phase 6 fix."* ]]
+    [[ "$(output_line_after 'Restore it, then run: ')" == *" auto --resume -g the\\ goal --skip-push --no-metrics" ]]
     [[ "$output" == *"5 review    ran"* ]]
     [[ "$output" == *"6 fix       failed — PROGRESS.md is missing"* ]]
     [[ "$output" == *"7 retro     not reached"* ]]
@@ -667,6 +675,31 @@ MOCK
     MOCK_EXIT=3 run_auto --resume -m second-model
     expect_rerun_options " -m second-model"
     [[ "$(output_line_after 'Re-run: ')" != *first-model* ]]
+}
+
+@test "resume message round-trips a -m value with spaces, a quote and a dollar sign" {
+    local model="my model's \$HOME"
+    write_stub_ralph "printf '%s\\n' \"\$@\" > \"$TEST_DIR/stub-args\""
+    seed_resume_state 4
+    seed_open_item
+    run ralph_fn auto_over_stub --resume --force -g goal --no-metrics -m "$model"
+    [[ "$status" -eq 1 ]]
+    rm -f "$TEST_DIR/stub-args"
+    eval "$(output_line_after 'Re-run: ')"
+    [[ "$(<"$TEST_DIR/stub-args")" == "$(printf '%s\n' auto --resume -g goal --force --no-metrics -m "$model")" ]]
+}
+
+@test "resume message at phase 5 repeats the options after a missing PROGRESS.md" {
+    write_stub_ralph
+    seed_resume_state 4
+    run ralph_fn eval 'have_open_items() { rm -f PROGRESS.md; return 1; }; auto_over_stub --resume --force -g goal --skip-push --no-metrics'
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"Error: PROGRESS.md is missing at phase 5 review."* ]]
+    [[ "$(output_line_after 'Restore it, then run: ')" == *" auto --resume -g goal --force --skip-push --no-metrics" ]]
+    [[ "$output" == *"4 build     skipped — no open items"* ]]
+    [[ "$output" == *"5 review    failed — PROGRESS.md is missing"* ]]
+    [[ "$output" == *"6 fix       not reached"* ]]
+    grep -q '^phase=5$' .ralph/auto-state
 }
 
 # --- Phase-2 template precondition ------------------------------------------
