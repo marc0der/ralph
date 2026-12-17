@@ -111,11 +111,16 @@ seeded_items() {
     sed -n '/^## Items/,$p' IMPLEMENTATION_PLAN.md | tail -n +2
 }
 
+# The run logs exist exactly when the metrics flag $1 is --metrics.
+expect_metrics_flag_took_effect() {
+    if [[ "$1" == --metrics ]]; then [[ -d .ralph/logs ]]; else [[ ! -d .ralph/logs ]]; fi
+}
+
 # Resume the seeded phase with its child deleting each open item that holds $1; the child fails. $2 is the metrics flag.
 resume_dropping() {
     MOCK_DROP_ITEM="$1" run_auto --resume --skip-push "$2"
     [[ "$status" -eq 1 ]]
-    if [[ "$2" == --metrics ]]; then [[ -d .ralph/logs ]]; else [[ ! -d .ralph/logs ]]; fi
+    expect_metrics_flag_took_effect "$2"
 }
 
 # Resume the seeded phase 4 with build deleting each open item that holds $1. $2 is the metrics flag.
