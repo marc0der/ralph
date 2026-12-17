@@ -3201,6 +3201,7 @@ cmd_auto() {
     local quiet=""
     local resume=false
     local force=false
+    local -a resume_flags=()
 
     local args
     args=$(getopt -o n:g:m:b:e:qyh --long iterations:,goal:,model:,backend:,effort:,skip-push,push,dry-run,no-metrics,metrics,quiet,verbose,yes,help,resume,force -n 'ralph auto' -- "$@")
@@ -3212,31 +3213,31 @@ cmd_auto() {
                 echo "Error: 'auto' does not accept -n/--iterations; each phase resolves its own iteration count." >&2
                 exit 1 ;;
             -g|--goal)     goal="$2";       shift 2 ;;
-            -m|--model)    model="$2";      shift 2 ;;
-            -b|--backend)  backend="$2";    shift 2 ;;
-            -e|--effort)   effort="$2";     shift 2 ;;
+            -m|--model)    model="$2";      resume_flags+=(-m "$2"); shift 2 ;;
+            -b|--backend)  backend="$2";    resume_flags+=(-b "$2"); shift 2 ;;
+            -e|--effort)   effort="$2";     resume_flags+=(-e "$2"); shift 2 ;;
             --skip-push)
                 reject_opposed_flag "$skip_push" true --skip-push --push
-                skip_push=true;  shift ;;
+                skip_push=true;  resume_flags+=(--skip-push); shift ;;
             --push)
                 reject_opposed_flag "$skip_push" false --push --skip-push
-                skip_push=false; shift ;;
+                skip_push=false; resume_flags+=(--push); shift ;;
             --dry-run)     dry_run=true;    shift ;;
             --no-metrics)
                 reject_opposed_flag "$no_metrics" true --no-metrics --metrics
-                no_metrics=true; shift ;;
+                no_metrics=true; resume_flags+=(--no-metrics); shift ;;
             --metrics)
                 reject_opposed_flag "$no_metrics" false --metrics --no-metrics
-                no_metrics=false; shift ;;
+                no_metrics=false; resume_flags+=(--metrics); shift ;;
             -q|--quiet)
                 reject_opposed_flag "$quiet" true --quiet --verbose
-                quiet=true;      shift ;;
+                quiet=true;      resume_flags+=(-q); shift ;;
             --verbose)
                 reject_opposed_flag "$quiet" false --verbose --quiet
-                quiet=false;     shift ;;
+                quiet=false;     resume_flags+=(--verbose); shift ;;
             -y|--yes)      shift ;;
             --resume)      resume=true;     shift ;;
-            --force)       force=true;      shift ;;
+            --force)       force=true;      resume_flags+=(--force); shift ;;
             -h|--help)     usage ;;
             --)            shift; break ;;
         esac
@@ -3346,11 +3347,11 @@ cmd_auto() {
         return 0
     }
     auto_resume_command() {
-        local command
+        local command flag
         printf -v command '%q auto --resume -g %q' "$RALPH_SELF" "$goal"
-        if $force; then
-            command+=" --force"
-        fi
+        for flag in ${resume_flags[@]+"${resume_flags[@]}"}; do
+            printf -v command '%s %q' "$command" "$flag"
+        done
         printf '%s\n' "$command"
     }
     fail_phase() {

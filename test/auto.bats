@@ -240,7 +240,7 @@ expect_phase4_repaired() {
     [[ "$status" -eq 1 ]]
     [[ "$output" == *"Error: review found 2 open items: findings or un-ticks left by the failed review pass."* ]]
     [[ "$output" == *"Remove them or restore IMPLEMENTATION_PLAN.md, then rerun review once with: "* ]]
-    [[ "$(output_line_after 'rerun review once with: ')" == *" auto --resume -g the\\ goal" ]]
+    [[ "$(output_line_after 'rerun review once with: ')" == *" auto --resume -g the\\ goal --skip-push --no-metrics" ]]
     [[ "$output" == *"5 review    refused — 2 open items remain"* ]]
     [[ "$output" == *"6 fix       not reached"* ]]
     grep -q '^phase=5$' .ralph/auto-state
@@ -287,7 +287,7 @@ expect_phase4_repaired() {
     run_auto --resume --skip-push --no-metrics
     [[ "$status" -eq 1 ]]
     [[ "$output" == *"Error: .ralph/cycle-base is missing; review cannot bound the cycle's work."* ]]
-    [[ "$(output_line_after 'Restore .ralph/cycle-base, then run: ')" == *" auto --resume -g the\\ goal" ]]
+    [[ "$(output_line_after 'Restore .ralph/cycle-base, then run: ')" == *" auto --resume -g the\\ goal --skip-push --no-metrics" ]]
     [[ "$output" == *"5 review    failed — .ralph/cycle-base is missing"* ]]
     [[ "$output" == *"6 fix       not reached"* ]]
     grep -q '^phase=5$' .ralph/auto-state
@@ -317,7 +317,7 @@ expect_phase4_repaired() {
     MOCK_RM_PROGRESS=plan PATH="$TEST_DIR/bin:$PATH" DEVCONTAINER=true run "$RALPH" auto --skip-push --no-metrics -g "the goal"
     [[ "$status" -eq 1 ]]
     [[ "$output" == *"Error: PROGRESS.md is missing at phase 4 build."* ]]
-    [[ "$(output_line_after 'Restore it, then run: ')" == *" auto --resume -g the\\ goal" ]]
+    [[ "$(output_line_after 'Restore it, then run: ')" == *" auto --resume -g the\\ goal --skip-push --no-metrics" ]]
     [[ "$output" == *"3 plan      ran"* ]]
     [[ "$output" == *"4 build     failed — PROGRESS.md is missing"* ]]
     [[ "$output" == *"5 review    not reached"* ]]
@@ -363,7 +363,7 @@ MOCK
     resume_auto_over_stub
     [[ "$status" -eq 1 ]]
     [[ "$output" == *"Error: build exited 0 with 1 open items left."* ]]
-    [[ "$(output_line_after 'Re-run: ')" == *" auto --resume -g goal --force" ]]
+    [[ "$(output_line_after 'Re-run: ')" == *" auto --resume -g goal --force --no-metrics" ]]
     [[ "$output" == *"4 build     failed — 1 open items remain"* ]]
     [[ "$output" == *"5 review    not reached"* ]]
     grep -q '^phase=4$' .ralph/auto-state
@@ -557,19 +557,20 @@ MOCK
     [[ "$status" -eq 1 ]]
     local rerun
     rerun=$(output_line_after 'Re-run: ')
-    [[ "$rerun" == *" auto --resume -g it\\'s\\ a\\ goal" ]]
+    [[ "$rerun" == *" auto --resume -g it\\'s\\ a\\ goal --skip-push --no-metrics" ]]
     local -a words
     eval "words=($rerun)"
-    [[ "${words[$((${#words[@]} - 1))]}" == "it's a goal" ]]
+    [[ "${words[3]}" == "-g" ]]
+    [[ "${words[4]}" == "it's a goal" ]]
 }
 
 @test "the Re-run line quotes the script path and ends with --force" {
     create_committing_backend
     mkdir "$TEST_DIR/my bin"
     cp "$RALPH" "$TEST_DIR/my bin/ralph"
-    MOCK_EXIT=3 PATH="$TEST_DIR/bin:$PATH" run "$TEST_DIR/my bin/ralph" auto --force --skip-push --no-metrics -g "the goal"
+    MOCK_EXIT=3 PATH="$TEST_DIR/bin:$PATH" run "$TEST_DIR/my bin/ralph" auto --skip-push --no-metrics -g "the goal" --force
     [[ "$status" -eq 1 ]]
-    [[ "$(output_line_after 'Re-run: ')" == *"my\\ bin/ralph auto --resume -g the\\ goal --force" ]]
+    [[ "$(output_line_after 'Re-run: ')" == *"my\\ bin/ralph auto --resume -g the\\ goal --skip-push --no-metrics --force" ]]
 }
 
 # --- Phase-2 template precondition ------------------------------------------
@@ -706,7 +707,7 @@ MOCK
     MOCK_REVIEW_NOOP=1 PATH="$TEST_DIR/bin:$PATH" DEVCONTAINER=true run "$RALPH" auto --skip-push --no-metrics -g "the goal"
     [[ "$status" -eq 1 ]]
     [[ "$output" == *"specs/ has uncommitted changes in ."* ]]
-    [[ "$(output_line_after 'Commit or stash them, then run: ')" == *" auto --resume -g the\\ goal" ]]
+    [[ "$(output_line_after 'Commit or stash them, then run: ')" == *" auto --resume -g the\\ goal --skip-push --no-metrics" ]]
     [[ "$output" == *"2 init      ran"* ]]
     run ! grep -q 'mock-planned-item' IMPLEMENTATION_PLAN.md
     grep -q '^phase=3$' .ralph/auto-state
@@ -734,7 +735,7 @@ MOCK
     MOCK_REVIEW_NOOP=1 PATH="$TEST_DIR/bin:$PATH" DEVCONTAINER=true run "$RALPH" auto --skip-push --no-metrics -g "the goal"
     [[ "$status" -eq 1 ]]
     [[ "$output" == *"Error: . is on a detached HEAD."* ]]
-    [[ "$(output_line_after 'Check out a branch, then run: ')" == *" auto --resume -g the\\ goal" ]]
+    [[ "$(output_line_after 'Check out a branch, then run: ')" == *" auto --resume -g the\\ goal --skip-push --no-metrics" ]]
     [[ "$output" == *"3 plan      refused — detached HEAD"* ]]
     run ! grep -q 'mock-planned-item' IMPLEMENTATION_PLAN.md
     grep -q '^phase=3$' .ralph/auto-state
