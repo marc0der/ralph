@@ -161,6 +161,131 @@ write_plan() {
     [[ -z "$stderr" ]]
 }
 
+# --- Original queue (specs/033-resume-fidelity.md §3.1) ---
+
+# Record the plan as the build queue; sets $queue to its file.
+record_queue() {
+    queue=$(ralph_fn auto_queue_file build)
+    ralph_fn record_original_queue "$queue"
+}
+
+@test "original queue file lives under .ralph and is named per phase" {
+    [[ "$(ralph_fn auto_queue_file build)" == ".ralph/auto-queue-build.md" ]]
+    [[ "$(ralph_fn auto_queue_file fix)" == ".ralph/auto-queue-fix.md" ]]
+}
+
+@test "original queue record keeps a multi-line item whole and drops other lines" {
+    printf '%s\n' '## Items' '' '- [ ] **Multi**' '  Spec: specs/a.md item 1' '  Done when: all' '' 'Prose between items.' '- [ ] **Single**' > IMPLEMENTATION_PLAN.md
+    record_queue
+    [[ "$(<"$queue")" == $'- [ ] **Multi**\n  Spec: specs/a.md item 1\n  Done when: all\n- [ ] **Single**' ]]
+}
+
+@test "original queue record leaves out the Entry Format exemplar" {
+    cp "$RALPH_CONFIG_DIR/templates/IMPLEMENTATION_PLAN.md" IMPLEMENTATION_PLAN.md
+    echo '- [ ] **Real item**' >> IMPLEMENTATION_PLAN.md
+    record_queue
+    [[ "$(<"$queue")" == '- [ ] **Real item**' ]]
+}
+
+@test "original queue record of an empty queue is an empty file in a new directory" {
+    write_plan '- [x] **Shipped**' '- [~] **Blocked**'
+    [[ ! -d .ralph/nested ]]
+    ralph_fn record_original_queue .ralph/nested/auto-queue-build.md
+    [[ -f .ralph/nested/auto-queue-build.md ]]
+    [[ ! -s .ralph/nested/auto-queue-build.md ]]
+    rm -f IMPLEMENTATION_PLAN.md
+    ralph_fn record_original_queue .ralph/nested/absent.md
+    [[ -f .ralph/nested/absent.md && ! -s .ralph/nested/absent.md ]]
+}
+
+@test "original queue record keeps a [~] twin of an open title and no other resolved item" {
+    write_plan '- [~] **Shared**' '- [ ] **Shared**' '- [x] **Shipped**' '- [ ] **Other**'
+    record_queue
+    [[ "$(<"$queue")" == $'- [~] **Shared**\n- [ ] **Shared**\n- [ ] **Other**' ]]
+}
+
+@test "original queue missing items print nothing for an unchanged plan" {
+    write_plan '- [ ] **A**' '  Steps: one' '- [ ] **B**'
+    record_queue
+    run ralph_fn missing_queue_items "$queue"
+    [[ "$status" -eq 0 ]]
+    [[ -z "$output" ]]
+}
+
+@test "original queue missing items print a deleted item in full" {
+    write_plan '- [ ] **Keep**' '- [ ] **Multi**' '  Spec: specs/a.md item 1' '  Done when: all'
+    record_queue
+    write_plan '- [x] **Keep**'
+    run ralph_fn missing_queue_items "$queue"
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == $'- [ ] **Multi**\n  Spec: specs/a.md item 1\n  Done when: all' ]]
+}
+
+@test "original queue missing items count per title occurrence" {
+    write_plan '- [ ] **Drop**' '- [ ] **Drop**' '- [ ] **Keep**'
+    record_queue
+    write_plan '- [x] **Drop**' '- [ ] **Keep**'
+    run ralph_fn missing_queue_items "$queue"
+    [[ "$output" == '- [ ] **Drop**' ]]
+    write_plan '- [ ] **Keep**'
+    run ralph_fn missing_queue_items "$queue"
+    [[ "$output" == $'- [ ] **Drop**\n- [ ] **Drop**' ]]
+}
+
+@test "original queue missing items name an open item that shared its title with a [~] item" {
+    write_plan '- [~] **Shared**' '- [ ] **Shared**' '  Steps: one'
+    record_queue
+    write_plan '- [~] **Shared**'
+    run ralph_fn missing_queue_items "$queue"
+    [[ "$output" == $'- [ ] **Shared**\n  Steps: one' ]]
+}
+
+@test "original queue missing items print open items before resolved ones, per title in record order" {
+    write_plan '- [ ] **B**' '- [~] **A**' '- [ ] **A**' '- [x] **A**'
+    record_queue
+    write_plan '- [x] **A**'
+    run ralph_fn missing_queue_items "$queue"
+    [[ "$output" == $'- [ ] **B**\n- [ ] **A**\n- [~] **A**' ]]
+    write_plan '- [x] **A**' '- [x] **A**'
+    run ralph_fn missing_queue_items "$queue"
+    [[ "$output" == $'- [ ] **B**\n- [ ] **A**' ]]
+}
+
+@test "original queue missing items accept an item restored as [x] or [~]" {
+    write_plan '- [ ] **A**' '- [ ] **B**'
+    record_queue
+    write_plan '- [x] **A**' '- [~] **B**'
+    run ralph_fn missing_queue_items "$queue"
+    [[ -z "$output" ]]
+}
+
+@test "original queue missing items name a renamed item and ignore an appended one" {
+    write_plan '- [ ] **A**'
+    record_queue
+    write_plan '- [x] **A, reworded**' '- [ ] **Appended**'
+    run ralph_fn missing_queue_items "$queue"
+    [[ "$output" == '- [ ] **A**' ]]
+    write_plan '- [x] **A**'
+    run ralph_fn missing_queue_items "$queue"
+    [[ -z "$output" ]]
+}
+
+@test "original queue missing items keep an indented first plan line out of the last recorded item" {
+    write_plan '- [ ] **A**' '  Steps: one'
+    record_queue
+    printf '%s\n' '  stray' '- [x] **B**' > IMPLEMENTATION_PLAN.md
+    run ralph_fn missing_queue_items "$queue"
+    [[ "$output" == $'- [ ] **A**\n  Steps: one' ]]
+}
+
+@test "original queue missing items match titles literally, not as patterns" {
+    write_plan '- [ ] **Fix a.b [x] (c)* | d$**' '- [ ] **Fix aXb**'
+    record_queue
+    write_plan '- [x] **Fix aXb**'
+    run ralph_fn missing_queue_items "$queue"
+    [[ "$output" == '- [ ] **Fix a.b [x] (c)* | d$**' ]]
+}
+
 # --- Resolution counts as build progress ---
 
 # Print line $2 of the metrics file of phase folder $1 under the run's logs.
