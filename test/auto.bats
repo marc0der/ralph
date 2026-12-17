@@ -101,6 +101,16 @@ expect_rerun_options() {
     [[ "$(output_line_after 'Re-run: ')" == *" auto --resume -g the\\ goal$1" ]]
 }
 
+# Run one pass of the committing mock's build mode over the plan in the current directory.
+mock_build_pass() {
+    echo '# Build prompt' | PATH="$TEST_DIR/bin:$PATH" claude > /dev/null
+}
+
+# Every line of the plan under its ## Items heading.
+seeded_items() {
+    sed -n '/^## Items/,$p' IMPLEMENTATION_PLAN.md | tail -n +2
+}
+
 # --- CLI acceptance, help, guard, -n rejection ------------------------------
 
 @test "auto --help lists the mode and its options" {
@@ -894,6 +904,23 @@ MOCK
     [[ "$output" == *"Resumed from phase 5"* ]]
     [[ "$output" == *"child exit 1"* ]]
     [[ "$output" == *"manual repair"* ]]
+}
+
+@test "the committing mock drops and appends items on request" {
+    create_committing_backend
+    seed_resume_state 4
+    printf -- '- [ ] **Drop me**\n  Spec: specs/mock.md item 1\n  Done when: it is gone.\n' >> IMPLEMENTATION_PLAN.md
+    printf -- '- [~] **Drop me**\n- [ ] **Keep me**\n  Spec: specs/mock.md item 2\n' >> IMPLEMENTATION_PLAN.md
+
+    MOCK_DROP_ITEM='Drop me' MOCK_APPEND_ITEM='Extra task' mock_build_pass
+    [[ "$(seeded_items)" == "$(printf -- '- [~] **Drop me**\n- [x] **Keep me**\n  Spec: specs/mock.md item 2\n- [ ] **Extra task**')" ]]
+
+    MOCK_APPEND_ITEM='Extra task' mock_build_pass
+    [[ "$(seeded_items)" == "$(printf -- '- [~] **Drop me**\n- [x] **Keep me**\n  Spec: specs/mock.md item 2\n- [x] **Extra task**')" ]]
+
+    printf -- '- [ ] **Later**\n  Spec: specs/mock.md item 3\n' >> IMPLEMENTATION_PLAN.md
+    mock_build_pass
+    [[ "$(seeded_items)" == "$(printf -- '- [~] **Drop me**\n- [x] **Keep me**\n  Spec: specs/mock.md item 2\n- [x] **Extra task**\n- [x] **Later**\n  Spec: specs/mock.md item 3')" ]]
 }
 
 # --- Dry run ----------------------------------------------------------------
