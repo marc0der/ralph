@@ -328,7 +328,10 @@ Init options:
 Auto options:
       --resume         Re-enter the lifecycle at the phase in .ralph/auto-state;
                        archive and init never re-run, so repair a failed phase
-                       by hand before resuming
+                       by hand before resuming. Build and fix keep their
+                       original queue: restore a removed item, or mark it [~]
+                       to drop it on purpose. The Re-run command repeats the
+                       options of the run that failed
       --force          Run outside a container, for a runner already isolated
   auto does not accept -n/--iterations; each phase resolves its own count
 
