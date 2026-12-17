@@ -111,12 +111,17 @@ seeded_items() {
     sed -n '/^## Items/,$p' IMPLEMENTATION_PLAN.md | tail -n +2
 }
 
-# Resume the seeded phase 4 with build deleting each open item that holds $1. $2 is the metrics flag.
-resume_build_dropping() {
+# Resume the seeded phase with its child deleting each open item that holds $1; the child fails. $2 is the metrics flag.
+resume_dropping() {
     MOCK_DROP_ITEM="$1" run_auto --resume --skip-push "$2"
     [[ "$status" -eq 1 ]]
-    [[ "$output" == *"4 build     failed — exit 1"* ]]
     if [[ "$2" == --metrics ]]; then [[ -d .ralph/logs ]]; else [[ ! -d .ralph/logs ]]; fi
+}
+
+# Resume the seeded phase 4 with build deleting each open item that holds $1. $2 is the metrics flag.
+resume_build_dropping() {
+    resume_dropping "$1" "$2"
+    [[ "$output" == *"4 build     failed — exit 1"* ]]
 }
 
 # Resume the phase 4 queue with build deleting Task 2 as it goes. $1 is the metrics flag.
@@ -125,15 +130,20 @@ drop_task_two() {
     resume_build_dropping 'Task 2' "$1"
 }
 
-# Resume phase 4 again with original-queue items still missing: it fails and starts no child. $1 is the metrics flag.
-resume_over_missing_build_items() {
+# Resume again with original-queue items still missing: it fails and starts no child. $1 is the metrics flag.
+resume_over_missing_items() {
     local builds_before
     builds_before=$(grep -c 'Mock build' PROGRESS.md)
     run_auto --resume --skip-push "$1"
     expect_rerun_options " --skip-push $1"
+    [[ "$(grep -c 'Mock build' PROGRESS.md)" -eq "$builds_before" ]]
+}
+
+# Resume phase 4 over missing original-queue items; review is not reached.
+resume_over_missing_build_items() {
+    resume_over_missing_items "$1"
     [[ "$output" == *"4 build     failed — "*" items removed unresolved"* ]]
     [[ "$output" == *"5 review    not reached"* ]]
-    [[ "$(grep -c 'Mock build' PROGRESS.md)" -eq "$builds_before" ]]
     grep -q '^phase=4$' .ralph/auto-state
 }
 
@@ -193,6 +203,31 @@ resume_with_task_two_back() {
     MOCK_NO_COMMIT=1 MOCK_REVIEW_NOOP=1 run_auto --resume --skip-push "$2"
     [[ "$status" -eq 0 ]]
     [[ "$output" == *"5 review    ran"* ]]
+    [[ ! -f .ralph/auto-state ]]
+}
+
+# Resume the phase 6 queue with fix deleting Task 1, its only open item. $1 is the metrics flag.
+drop_fix_task() {
+    seed_phase6_queue
+    resume_dropping 'Task 1' "$1"
+    [[ "$output" == *"6 fix       failed — exit 1"* ]]
+}
+
+# Resume again with Task 1 still missing: phase 6 fails on its original queue and starts no child.
+expect_fix_task_still_missing() {
+    resume_over_missing_items "$1"
+    [[ "$output" == *"6 fix       failed — 1 items removed unresolved"* ]]
+    [[ "$output" == *"7 retro     not reached"* ]]
+    [[ "$output" == *"- [ ] **Task 1**"* ]]
+    grep -q '^phase=6$' .ralph/auto-state
+}
+
+# Put Task 1 back as the plan line $1, then resume phase 6 to the end of the lifecycle. $2 is the metrics flag.
+resume_with_fix_task_back() {
+    echo "$1" >> IMPLEMENTATION_PLAN.md
+    MOCK_NO_COMMIT=1 run_auto --resume --skip-push "$2"
+    [[ "$status" -eq 0 ]]
+    [[ "$output" == *"7 retro     ran"* ]]
     [[ ! -f .ralph/auto-state ]]
 }
 
@@ -669,6 +704,52 @@ MOCK
 
 @test "a build queue that lost a multi-line item prints it whole on resume, without metrics" {
     expect_multi_line_removal --no-metrics
+}
+
+@test "a removed fix item fails phase 6 again on resume and starts no child" {
+    drop_fix_task --metrics
+    expect_fix_task_still_missing --metrics
+}
+
+@test "a removed fix item fails phase 6 again on resume and starts no child, without metrics" {
+    drop_fix_task --no-metrics
+    expect_fix_task_still_missing --no-metrics
+}
+
+@test "a removed fix item restored as open is fixed by the resumed phase 6" {
+    drop_fix_task --metrics
+    local builds_before
+    builds_before=$(grep -c 'Mock build' PROGRESS.md)
+    resume_with_fix_task_back '- [ ] **Task 1**' --metrics
+    [[ "$output" == *"6 fix       ran"* ]]
+    [[ "$(grep -c 'Mock build' PROGRESS.md)" -eq $((builds_before + 1)) ]]
+}
+
+@test "a removed fix item restored as open is fixed by the resumed phase 6, without metrics" {
+    drop_fix_task --no-metrics
+    local builds_before
+    builds_before=$(grep -c 'Mock build' PROGRESS.md)
+    resume_with_fix_task_back '- [ ] **Task 1**' --no-metrics
+    [[ "$output" == *"6 fix       ran"* ]]
+    [[ "$(grep -c 'Mock build' PROGRESS.md)" -eq $((builds_before + 1)) ]]
+}
+
+@test "a removed fix item restored as [~] skips phase 6 on resume" {
+    drop_fix_task --metrics
+    local builds_before
+    builds_before=$(grep -c 'Mock build' PROGRESS.md)
+    resume_with_fix_task_back '- [~] **Task 1**' --metrics
+    [[ "$output" == *"6 fix       skipped — no open items"* ]]
+    [[ "$(grep -c 'Mock build' PROGRESS.md)" -eq "$builds_before" ]]
+}
+
+@test "a removed fix item restored as [~] skips phase 6 on resume, without metrics" {
+    drop_fix_task --no-metrics
+    local builds_before
+    builds_before=$(grep -c 'Mock build' PROGRESS.md)
+    resume_with_fix_task_back '- [~] **Task 1**' --no-metrics
+    [[ "$output" == *"6 fix       skipped — no open items"* ]]
+    [[ "$(grep -c 'Mock build' PROGRESS.md)" -eq "$builds_before" ]]
 }
 
 @test "phase 5 over an open item and no shipped item never recommends ralph build" {
