@@ -300,6 +300,9 @@ expect_phase3_resume_forms_new_queue() {
     [[ "$output" == *"--resume"* ]]
     [[ "$output" == *"--force"* ]]
     [[ "$output" == *"does not accept -n/--iterations"* ]]
+    [[ "$output" == *"original queue"* ]]
+    [[ "$output" == *"mark it [~]"* ]]
+    [[ "$output" == *"Re-run command repeats the"* ]]
 }
 
 @test "auto refuses to run outside a container and names --force" {
