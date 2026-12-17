@@ -79,7 +79,7 @@ ralph auto -g specs/checkout-flow.md
 - **It stops on unfinished work.** A build or fix that stops with open tasks fails, and `auto` stops at that phase. Review never runs over unfinished build work.
 - **It only runs in a container.** Outside one it refuses to start. Pass `--force` if your runner is already isolated.
 - **It tells you what happened.** At the end you get a `Lifecycle summary`, one row per phase: ran, skipped and why, failed, or not reached.
-- **It can pick up where it stopped.** After a failure or `Ctrl-C`, fix the problem and run `ralph auto --resume -g specs/checkout-flow.md`. It never re-runs `archive` or `init`. Resume continues the retained queue and never rebuilds shipped items.
+- **It can pick up where it stopped.** After a failure or `Ctrl-C`, fix the problem and run the command `auto` prints, such as `ralph auto --resume -g specs/checkout-flow.md`. It never re-runs `archive` or `init`, and never rebuilds shipped items. Resume keeps the original queue of build and fix, so a removed item must be restored under `## Items`, or marked `[~]` to drop it on purpose. The printed command repeats the options of the run that failed, such as `-m`, `--skip-push` and `--force`.
 
 `--dry-run` shows the seven commands it would run, without running any. Every phase gets your `-m`, `-b`, `-e`, `--skip-push`, `--push`, `--no-metrics`, `--metrics`, `-q` and `--verbose` flags, which beat every section of the config file. Only `-n` is refused, because each phase sizes itself.
 
