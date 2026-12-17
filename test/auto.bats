@@ -111,26 +111,80 @@ seeded_items() {
     sed -n '/^## Items/,$p' IMPLEMENTATION_PLAN.md | tail -n +2
 }
 
+# Resume the seeded phase 4 with build deleting each open item that holds $1. $2 is the metrics flag.
+resume_build_dropping() {
+    MOCK_DROP_ITEM="$1" run_auto --resume --skip-push "$2"
+    [[ "$status" -eq 1 ]]
+    [[ "$output" == *"4 build     failed — exit 1"* ]]
+    if [[ "$2" == --metrics ]]; then [[ -d .ralph/logs ]]; else [[ ! -d .ralph/logs ]]; fi
+}
+
 # Resume the phase 4 queue with build deleting Task 2 as it goes. $1 is the metrics flag.
 drop_task_two() {
     seed_phase4_queue
-    MOCK_DROP_ITEM='Task 2' run_auto --resume --skip-push "$1"
-    [[ "$status" -eq 1 ]]
-    [[ "$output" == *"4 build     failed — exit 1"* ]]
-    if [[ "$1" == --metrics ]]; then [[ -d .ralph/logs ]]; else [[ ! -d .ralph/logs ]]; fi
+    resume_build_dropping 'Task 2' "$1"
 }
 
-# Resume again with Task 2 still missing: phase 4 fails on its original queue and starts no child.
-expect_task_two_still_missing() {
+# Resume phase 4 again with original-queue items still missing: it fails and starts no child. $1 is the metrics flag.
+resume_over_missing_build_items() {
     local builds_before
     builds_before=$(grep -c 'Mock build' PROGRESS.md)
     run_auto --resume --skip-push "$1"
     expect_rerun_options " --skip-push $1"
-    [[ "$output" == *"- [ ] **Task 2**"* ]]
-    [[ "$output" == *"4 build     failed — 1 items removed unresolved"* ]]
+    [[ "$output" == *"4 build     failed — "*" items removed unresolved"* ]]
     [[ "$output" == *"5 review    not reached"* ]]
     [[ "$(grep -c 'Mock build' PROGRESS.md)" -eq "$builds_before" ]]
     grep -q '^phase=4$' .ralph/auto-state
+}
+
+# Resume again with Task 2 still missing: phase 4 fails on its original queue and starts no child.
+expect_task_two_still_missing() {
+    resume_over_missing_build_items "$1"
+    [[ "$output" == *"- [ ] **Task 2**"* ]]
+    [[ "$output" == *"4 build     failed — 1 items removed unresolved"* ]]
+}
+
+# Build stops at a two-iteration cap with two items open after deleting Task 2.
+expect_cap_removal() {
+    require_yq_or_skip
+    seed_phase4_queue
+    printf 'build:\n  iterations: 2\n' > ralph.yaml
+    resume_build_dropping 'Task 2' "$1"
+    resume_over_missing_build_items "$1"
+    [[ "$output" == *"Error: build removed 1 items of its original queue unresolved; 2 open items remain."* ]]
+    [[ "$output" == *"- [ ] **Task 2**"* ]]
+}
+
+# Build deletes two items that share a prefix; the resume counts both and prints both.
+expect_count_removal() {
+    seed_phase4_queue
+    printf -- '- [ ] **Drop A**\n- [ ] **Drop B**\n' >> IMPLEMENTATION_PLAN.md
+    resume_build_dropping Drop "$1"
+    resume_over_missing_build_items "$1"
+    [[ "$output" == *"Error: build removed 2 items of its original queue unresolved."* ]]
+    [[ "$output" == *"4 build     failed — 2 items removed unresolved"* ]]
+    [[ "$output" == *"- [ ] **Drop A**"* ]]
+    [[ "$output" == *"- [ ] **Drop B**"* ]]
+}
+
+# Build deletes an open item whose title a [~] item shares; the [~] twin stays and the open one is missing.
+expect_shared_title_removal() {
+    seed_phase4_queue
+    printf -- '- [~] **Shared**\n- [ ] **Shared**\n' >> IMPLEMENTATION_PLAN.md
+    resume_build_dropping Shared "$1"
+    grep -q '^- \[~\] \*\*Shared\*\*$' IMPLEMENTATION_PLAN.md
+    resume_over_missing_build_items "$1"
+    [[ "$output" == *"4 build     failed — 1 items removed unresolved"* ]]
+    [[ "$output" == *"- [ ] **Shared**"* ]]
+}
+
+# Build deletes a multi-line item; the resume prints it whole, field lines included.
+expect_multi_line_removal() {
+    seed_phase4_queue
+    printf -- '- [ ] **Multi**\n  Spec: specs/a.md item 1\n  Done when: the check passes.\n' >> IMPLEMENTATION_PLAN.md
+    resume_build_dropping Multi "$1"
+    resume_over_missing_build_items "$1"
+    [[ "$output" == *$'- [ ] **Multi**\n  Spec: specs/a.md item 1\n  Done when: the check passes.'* ]]
 }
 
 # Put Task 2 back as the plan line $1, then resume to the end of the lifecycle. $2 is the metrics flag.
@@ -583,6 +637,38 @@ MOCK
     resume_with_task_two_back '- [~] **Task 2**' --no-metrics
     [[ "$output" == *"4 build     skipped — no open items"* ]]
     [[ "$(grep -c 'Mock build' PROGRESS.md)" -eq "$builds_before" ]]
+}
+
+@test "a build queue cut off at the iteration cap fails phase 4 on resume with the open count" {
+    expect_cap_removal --metrics
+}
+
+@test "a build queue cut off at the iteration cap fails phase 4 on resume with the open count, without metrics" {
+    expect_cap_removal --no-metrics
+}
+
+@test "a build queue that lost two items counts both on resume" {
+    expect_count_removal --metrics
+}
+
+@test "a build queue that lost two items counts both on resume, without metrics" {
+    expect_count_removal --no-metrics
+}
+
+@test "a build queue whose open item shares a title with a [~] item fails phase 4 on resume" {
+    expect_shared_title_removal --metrics
+}
+
+@test "a build queue whose open item shares a title with a [~] item fails phase 4 on resume, without metrics" {
+    expect_shared_title_removal --no-metrics
+}
+
+@test "a build queue that lost a multi-line item prints it whole on resume" {
+    expect_multi_line_removal --metrics
+}
+
+@test "a build queue that lost a multi-line item prints it whole on resume, without metrics" {
+    expect_multi_line_removal --no-metrics
 }
 
 @test "phase 5 over an open item and no shipped item never recommends ralph build" {
