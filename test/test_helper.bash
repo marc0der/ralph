@@ -213,6 +213,8 @@ add_bare_origin() {
 #   MOCK_NO_COMMIT    build ticks and logs progress but commits nothing
 #   MOCK_BUILD_IDLE   build changes nothing
 #   MOCK_RM_PROGRESS  mode (plan, build, review or retro) whose pass deletes PROGRESS.md
+#   MOCK_DROP_ITEM    build deletes each open item whose title line holds this text, field lines too
+#   MOCK_APPEND_ITEM  build appends an open item of this title, unless the plan holds it already
 create_committing_backend() {
     mkdir -p "$TEST_DIR/bin"
     cat > "$TEST_DIR/bin/claude" <<'MOCK'
@@ -228,6 +230,18 @@ elif echo "$prompt" | grep -qi 'build prompt'; then
     if [[ -z "${MOCK_BUILD_IDLE:-}" ]]; then
         # Retro hard-stops without a dated entry, which init's template never holds.
         printf '### [2026-11-14 10:00] — Mock build\n\n**Summary:** Built.\n' >> PROGRESS.md
+        if [[ -n "${MOCK_DROP_ITEM:-}" ]]; then
+            awk '
+                /^## Items[[:space:]]*$/ { on = 1 }
+                dropping && /^[[:space:]]/ { next }
+                { dropping = 0 }
+                on && /^- \[ \]/ && index($0, ENVIRON["MOCK_DROP_ITEM"]) { dropping = 1; next }
+                { print }' "$plan" > "$plan.tmp" && mv "$plan.tmp" "$plan"
+        fi
+        if [[ -n "${MOCK_APPEND_ITEM:-}" ]]; then
+            grep -qF "**$MOCK_APPEND_ITEM**" "$plan" 2>/dev/null || \
+                printf -- '- [ ] **%s**\n' "$MOCK_APPEND_ITEM" >> "$plan"
+        fi
         tick-open-item
         if [[ -z "${MOCK_NO_COMMIT:-}" ]]; then
             echo "build" >> mock-build-output.txt
