@@ -1081,6 +1081,79 @@ count_resolved_items() {
         }'
 }
 
+auto_queue_file() {
+    echo "$ARCHIVE_DIR/auto-queue-$1.md"
+}
+
+tagged_plan_items() {
+    [[ -f IMPLEMENTATION_PLAN.md ]] || return 0
+    plan_items_body | sed 's/^/current /'
+}
+
+# Reads 'recorded' and 'current' tagged lines; an item is a marker line plus each indented line after it.
+# $1 'record' prints the current items that share a title with an open item, in plan order.
+# $1 'missing' prints, per recorded title, as many recorded items as the plan lost, '- [ ]' first.
+queue_items() {
+    awk -v mode="$1" '
+        {
+            tag = $1
+            line = substr($0, length(tag) + 2)
+            if (tag != previous) item = 0
+            previous = tag
+            if (line ~ /^- \[[ x~]\]/) {
+                n++
+                owner[n] = tag
+                is_open[n] = (substr(line, 4, 1) == " ")
+                title = line
+                sub(/^- \[[ x~]\][ \t]*/, "", title)
+                titles[n] = title
+                text[n] = line
+                item = n
+            } else if (item && line ~ /^[ \t]/) {
+                text[item] = text[item] "\n" line
+            } else {
+                item = 0
+            }
+        }
+        END {
+            for (i = 1; i <= n; i++) {
+                if (owner[i] == "current") {
+                    count_current[titles[i]]++
+                    if (is_open[i]) open_title[titles[i]] = 1
+                } else {
+                    if (!(titles[i] in count_recorded)) order[++kinds] = titles[i]
+                    count_recorded[titles[i]]++
+                }
+            }
+            if (mode == "record") {
+                for (i = 1; i <= n; i++) if (titles[i] in open_title) print text[i]
+                exit
+            }
+            for (k = 1; k <= kinds; k++) {
+                lost = count_recorded[order[k]] - count_current[order[k]]
+                for (pass = 1; pass <= 2; pass++) {
+                    for (i = 1; i <= n && lost > 0; i++) {
+                        if (owner[i] == "recorded" && titles[i] == order[k] && is_open[i] == (pass == 1)) {
+                            print text[i]
+                            lost--
+                        }
+                    }
+                }
+            }
+        }'
+}
+
+# $1 is the queue file. It holds every plan item that shares a title with an open item, so a [~] twin counts too.
+record_original_queue() {
+    mkdir -p "$(dirname "$1")"
+    tagged_plan_items | queue_items record > "$1"
+}
+
+# $1 is a queue file from record_original_queue.
+missing_queue_items() {
+    { sed 's/^/recorded /' "$1"; tagged_plan_items; } | queue_items missing
+}
+
 # The template's exemplar heading carries the literal YYYY-MM-DD, so it never matches.
 count_progress_entries() {
     grep -cE '^### \[[0-9]{4}-[0-9]{2}-[0-9]{2}' PROGRESS.md 2>/dev/null || true
